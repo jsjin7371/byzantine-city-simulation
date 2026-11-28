@@ -1,7 +1,26 @@
-import { useEffect, useId, useRef } from 'react'
-import { TheoryFigure } from './TheoryFigures'
+import { lazy, Suspense, useEffect, useId, useRef } from 'react'
+import type { ComponentType } from 'react'
 import { THEORY_TOPICS } from './theoryBook'
 import type { TopicKey } from './village'
+
+// 도해는 책을 열 때만 내려받는다. 내려받기에 실패해도 화면 전체가 죽지 않게 도해만 비운다.
+const loadFigures = () => import('./TheoryFigures')
+const TheoryFigure = lazy<ComponentType<{ topic: TopicKey }>>(() =>
+  loadFigures().then(
+    (m) => ({ default: m.TheoryFigure }),
+    (error) => {
+      console.error(error)
+      return { default: () => null }
+    },
+  ),
+)
+
+// 불러오는 동안 도해 자리를 비워 둔다. 340은 도해 8개의 평균 높이 + 설명 두 줄 정도.
+const figurePlaceholder = (
+  <figure className="tb-figure" aria-hidden="true">
+    <svg viewBox="0 0 560 340" />
+  </figure>
+)
 
 export function BookIcon() {
   return (
@@ -43,6 +62,10 @@ export function TheoryBook({ topic, onClose }: { topic: TopicKey | null; onClose
   const dialogRef = useRef<HTMLDialogElement>(null)
   const pageRef = useRef<HTMLDivElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
+  // 책은 닫힌 채로 먼저 마운트되므로, 그때 미리 받아 두면 처음 열 때 글이 밀리지 않는다.
+  useEffect(() => {
+    loadFigures().catch(() => {})
+  }, [])
   const backdropDownRef = useRef(false)
   const titleId = useId()
 
@@ -107,7 +130,11 @@ export function TheoryBook({ topic, onClose }: { topic: TopicKey | null; onClose
                 <p>{body}</p>
               </div>
             ))}
-            {topic && <TheoryFigure topic={topic} />}
+            {topic && (
+              <Suspense fallback={figurePlaceholder}>
+                <TheoryFigure topic={topic} />
+              </Suspense>
+            )}
             {data.proof && (
               <p className="tb-proof">
                 <b>왜 그런가.</b> {data.proof}
