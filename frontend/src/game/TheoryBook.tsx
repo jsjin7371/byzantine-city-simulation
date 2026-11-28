@@ -1,7 +1,22 @@
-import { useEffect, useId, useRef } from 'react'
-import { TheoryFigure } from './TheoryFigures'
+import { lazy, Suspense, useEffect, useId, useRef } from 'react'
+import type { ComponentType } from 'react'
 import { THEORY_TOPICS } from './theoryBook'
 import type { TopicKey } from './village'
+
+// 도해는 책을 열 때만 내려받는다. 내려받기에 실패해도 화면 전체가 죽지 않게 도해만 비운다.
+const TheoryFigure = lazy<ComponentType<{ topic: TopicKey }>>(() =>
+  import('./TheoryFigures').then(
+    (m) => ({ default: m.TheoryFigure }),
+    () => ({ default: () => null }),
+  ),
+)
+
+// 불러오는 동안 도해 자리를 비워 둔다. 340은 도해 8개의 평균 높이 + 설명 두 줄 정도.
+const figurePlaceholder = (
+  <figure className="tb-figure" aria-hidden="true">
+    <svg viewBox="0 0 560 340" />
+  </figure>
+)
 
 export function BookIcon() {
   return (
@@ -107,7 +122,11 @@ export function TheoryBook({ topic, onClose }: { topic: TopicKey | null; onClose
                 <p>{body}</p>
               </div>
             ))}
-            {topic && <TheoryFigure topic={topic} />}
+            {topic && (
+              <Suspense fallback={figurePlaceholder}>
+                <TheoryFigure topic={topic} />
+              </Suspense>
+            )}
             {data.proof && (
               <p className="tb-proof">
                 <b>왜 그런가.</b> {data.proof}
