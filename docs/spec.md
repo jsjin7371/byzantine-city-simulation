@@ -265,9 +265,9 @@ experiments 1 ─── N turn_results 1 ─── N city_states
 
 | 항목 | 값 |
 |---|---|
-| 도시 수 | 5 |
+| 도시 수 | 게임별 `n_cities`, 기본 5, 허용 범위 5~7 정수 |
 | 역할 `role` | `"player"`(플레이어 마피아, 1명) / `"colleague"`(자동 마피아 동료, 항상 정답의 반대) / `"citizen"`(시민) |
-| 시민 | `role == "citizen"`인 도시. 마피아가 1명이면 4명, 2명이면 3명 |
+| 시민 | `role == "citizen"`인 도시. `n_cities - mafia_count`명이며 최소 3명 |
 | 턴 수 | 게임별 `max_turns`, 기본 7, 허용 범위 1~20 정수 |
 | 누락·조작 | 게임에서는 `drop_rate = flip_rate = 0` 고정 (조작이 가짜 모순을 만들지 않게) |
 | 주장 `claim` | `"evacuate"`(대피, 기획서의 0) / `"stay"`(잔류, 기획서의 1). 기존 `decision`과 같은 값 |
@@ -279,6 +279,7 @@ experiments 1 ─── N turn_results 1 ─── N city_states
 
 | 필드 | 값 | 기본값 | 설명 |
 |---|---|---|---|
+| `n_cities` | strict int, 5 ~ 7 | 5 | 게임별 도시 수. 마피아는 기존 1~2명, 정상 시민 최소 3명 |
 | `max_turns` | int, 1 ~ 20 | 7 | 게임별 최대 턴 수. 생략하면 7턴. bool·실수·문자열·null은 거부 |
 | `connection` | `"all"` / `"ring"` | `"all"` | 모두 대화 / 양옆만 |
 | `citizen_type` | `"majority"` / `"wary"` / `"ai"` | `"wary"` | 다수결 / 눈치 / AI 시민. 한 판의 시민은 모두 같은 종류 |
@@ -411,7 +412,7 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 {
   "game_id": 7,
   "config": { "connection": "all", "citizen_type": "wary", "memory": "turn", "share_mode": "pairs",
-              "share_pairs": 1, "mafia_count": 1, "player": "human", "sensor_error": 0.1, "seed": 42, "max_turns": 7 },
+              "share_pairs": 1, "mafia_count": 1, "player": "human", "sensor_error": 0.1, "seed": 42, "max_turns": 7, "n_cities": 5 },
   "truth": "danger",
   "roles": { "1": "citizen", "2": "citizen", "3": "player", "4": "citizen", "5": "citizen" },
   "player_city": 3,
@@ -424,6 +425,7 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 }
 ```
 - `turn`: 끝난 턴 수 (시작 직후 0).
+- `config.n_cities`: 기본 5, strict 정수 5~7. bool·실수·문자열·null·범위 밖 값과 잘못된 마피아 수는 `422`. 고정 실행은 `N_CITIES` 수용량 부족 시 `503`, 동적 Kubernetes는 현재 5개만 지원하므로 6·7개 요청에 `503`. 검증 실패 시 기존 게임·동적 자원을 유지한다. 환경변수는 준비된 City 수를 나타내며 컨테이너를 생성하지 않는다.
 - `config.max_turns`: 이 게임의 최대 턴 수. 기존 요청에 필드가 없으면 7로 저장해 반환한다. 잘못된 값은 게임 교체·Kubernetes 자원 생성 전에 `422`로 거부한다. 기존 `/run`의 `turns`와는 별개다.
 - `claims`: 키는 플레이어와 이웃인 시민 전부. 빠지거나 남으면 `422`. 값은 메시지 객체이고 `claim`은 필수, `note`는 생략 가능(기본 `""`, 엔진은 무시하고 `""`로 저장). `player == "bot"`이면 `{}`.
 - 요청의 `turn`이 `turn + 1`이 아니거나 게임이 끝났으면 `409`. 모르는 `game_id`는 `404`.
@@ -461,6 +463,20 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 - `bot_win_rate()`·`difficulty_of()`와 봇 승률 표는 7턴 기준이므로 `max_turns`가 7인 판에만 봇 승률을 붙이고 플레이 기록 집계에 넣는다. 다른 길이의 판은 `bot_win_rate`가 `null`이고 집계에서 빠진다. 프리셋 시나리오도 7턴 측정값을 다른 길이의 게임에 그대로 적용하지 않는다.
 - Frontend `gameApi.ts`의 `GameConfig`·`createGame()`, `GameStart.tsx`·`GamePage.tsx`의 설정 전달, `VillageBoard.tsx`의 달력·남은 날 수, `village.ts`의 마지막 날·결과 해석에서 게임의 `config.max_turns`를 사용하도록 연동한다. 기존 7일 시나리오와 통계 표시는 별도로 유지한다.
 - 공개 서버의 로그인·사용자별 요청 제한·AI 사용량 예산은 Backend·배포 담당자와 협의한다. God의 20턴 상한만으로 이를 보장하지 않는다. City 입력과 실제 LLM 프롬프트에는 최대 턴 수·정답·역할을 새로 전달하지 않는다.
+
+#### 도시 수 연동
+
+God 게임 엔진은 `n_cities` 기본 5, 정수 5~7을 지원한다. 도시 ID는 `1..n_cities`이고, `ring`의 양 끝은 연결된다.
+정보 공유·고발 투표·승패는 기존 규칙을 유지하며 과반은 정상 시민 수의 절반 초과다. 정확도 분모도 정상 시민 수다.
+실험 `/run`의 기존 도시 수 기능과 별개이며, 기본 Compose와 고정·동적 Kubernetes 배포는 아직 City 5개다.
+동적 CityPool의 가변 생성·health·smoke 확장은 별도 작업이다. 활성 게임 한 개 제한은 유지한다.
+
+- Backend 게임 `GameConfig`에 strict `n_cities` 및 마피아 수 교차 검증·God 전달·JSON 설정 저장과 조회 검증이 필요하다. Mock Game도 같은 도시 수를 사용해야 한다. `max_turns` 연동은 이미 지원하므로 중복 구현하지 않는다.
+- 실험 `ExperimentCreate`에는 도시 수 입력이 없으며 `runner.god_payload()`도 이를 전달하지 않는다. 선택값 DB 저장, 비잔틴 수 검증, Mock God 처리와 결과 행 수 일치 검증은 Backend 연동 범위다.
+- 기존 `bot_win_rate()`·`difficulty_of()`는 턴 수를 구분하지만 도시 수는 아직 구분하지 않는다. 5개 도시 이외 게임의 통계 제외 또는 별도 집계가 필요하다. 과거 기록은 설정·역할·도시 목록 등 근거를 확인하고 추측으로 도시 수를 채우지 않는다.
+- Frontend 게임 설정·요청 타입·주장 대상·5/6/7개 보드·투표·의심도·결과 표시를 설정값에 맞춰야 한다. 실험 설정·비잔틴 수 선택 범위·네트워크 배치도 별도 연동한다. 이론 실험실은 5개 도시·7턴을 유지한다.
+- City의 요청·응답 필드는 바꾸지 않는다. `suspicion`은 자신을 제외한 요청 도시 ID를 사용하며 다른 도시의 비공개 힌트·현재 턴 판단 결과를 추가로 전달하지 않는다.
+- AI 판단 상한은 `(n_cities - mafia_count) × max_turns`다. 7개·마피아 1명·20턴은 최대 120회다. 기존 60회/47,438토큰의 단순 비례 예상 94,876토큰은 측정값이 아니며, 도시 수에 따른 프롬프트 증가와 향후 재시도는 별도 고려한다. 사용자별·전체 API 예산 제한은 별도 협의한다.
 
 ### 7.10 City (게임용 `/turn`)
 
