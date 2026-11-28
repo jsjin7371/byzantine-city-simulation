@@ -158,6 +158,8 @@ class GameConfig(BaseModel):
     player: Literal["human", "bot"] = "human"
     sensor_error: float = Field(0.1, ge=0.0, le=1.0)
     seed: int | None = Field(None, ge=0, le=2**31 - 1)
+    # 게임별 최대 턴 수. God과 같은 범위이고, God처럼 bool·실수·문자열을 정수로 바꾸지 않고 거부한다
+    max_turns: int = Field(7, ge=1, le=20, strict=True)
 
 
 class GameMessage(BaseModel):

@@ -441,9 +441,9 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 | GET | `/games/stats.csv` | 같은 집계를 CSV 파일로 (`play_stats.csv`, UTF-8 BOM) |
 
 - 요청·응답 형식은 7.7, 7.8과 같다. 백엔드는 턴 결과를 받은 그대로 저장한다 (예: `games`, `game_turns` JSON 컬럼). 테이블 설계는 4단계에서 정한다.
-- `bot_win_rate`: 같은 설정에서 `player == "bot"`의 마피아 승률 (0.0~1.0, 결과 화면 비교용). 값은 7.2 난이도 표의 측정값을 백엔드가 설정별로 들고 있다. 프리셋 밖 설정(`mafia_count` 2, 표에 없는 `sensor_error`, 기본값이 아닌 `connection`·`memory`·`share_mode`·`share_pairs`, `citizen_type` `"ai"`)이면 `null`. God은 이 필드를 모른다.
+- `bot_win_rate`: 같은 설정에서 `player == "bot"`의 마피아 승률 (0.0~1.0, 결과 화면 비교용). 값은 7.2 난이도 표의 측정값을 백엔드가 설정별로 들고 있다. 프리셋 밖 설정(`mafia_count` 2, 표에 없는 `sensor_error`, 기본값이 아닌 `connection`·`memory`·`share_mode`·`share_pairs`, `citizen_type` `"ai"`, `max_turns`가 7이 아닌 판)이면 `null`. God은 이 필드를 모른다.
 - 새 게임을 시작하면 이전 `in_progress` 게임은 `abandoned`.
-- 플레이 기록 집계(`/games/stats`): `status == "finished"`, `player == "human"`, `citizen_type`이 `"wary"` 또는 `"majority"`(`"ai"`는 봇 승률이 없어 제외), `mafia_count` 1, `connection`·`memory`·`share_mode`·`share_pairs`가 기본값, `sensor_error`가 7.2 난이도 프리셋 값(0.48/0.4/0.3)인 판만 센다. `seed`는 따지지 않는다. 승리는 `outcome`이 `"win"` 또는 `"perfect_win"`인 판.
+- 플레이 기록 집계(`/games/stats`): `status == "finished"`, `player == "human"`, `citizen_type`이 `"wary"` 또는 `"majority"`(`"ai"`는 봇 승률이 없어 제외), `mafia_count` 1, `connection`·`memory`·`share_mode`·`share_pairs`가 기본값, `sensor_error`가 7.2 난이도 프리셋 값(0.48/0.4/0.3)이고 `max_turns`가 7인 판만 센다. `seed`는 따지지 않는다. 승리는 `outcome`이 `"win"` 또는 `"perfect_win"`인 판.
   - 응답: `{"items": [...]}`. 시민 종류 2개 × 난이도 3개 = 항상 6개 항목이며, 판이 없는 조합도 `games: 0`으로 들어간다.
   - 항목: `citizen_type`, `difficulty`(`"easy"`/`"normal"`/`"hard"`), `label`(`"쉬움"`/`"보통"`/`"어려움"`), `games`(판 수), `wins`(승리 수), `win_rate`(`wins / games`, 0판이면 `null`), `bot_win_rate`(7.2 표의 같은 난이도 봇 승률).
   - 화면에는 "N판 기준"으로 표기한다. 판 수가 적으므로 통계적 유의성은 주장하지 않는다.
@@ -453,12 +453,12 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 
 #### 최대 턴 수 연동
 
-`max_turns`는 현재 God 엔진의 게임 생성·조회에 구현되어 있다. 기존 Backend·Frontend는 다음 연동이 필요하며, 연동 전 웹 게임은 기본 7턴으로 동작한다.
+`max_turns`는 God 엔진과 Backend에 반영되어 있다. Frontend는 아래 연동이 남아 있으며, 연동 전 웹 게임은 기본 7턴으로 동작한다.
 
-- Backend `app/schemas.py`의 `GameConfig`: `max_turns` 기본 7, strict 정수 1~20 검증을 추가한다. 현재 스키마는 이 필드를 정의하지 않아 기본 Pydantic 처리로 버릴 수 있다. `routers/games.py:create_game()`은 `model_dump()` 결과를 God으로 전달하므로 새 필드를 포함해야 한다.
-- `GOD_MODE=mock`의 `app/god/mock_game.py`에도 7턴 고정 종료 조건이 있으므로 Backend 담당자가 동일한 설정을 반영하고 테스트해야 한다. 실제 God의 가변 턴 지원만으로 Mock 게임이 바뀌지는 않는다.
-- DB의 `Game.config`와 `Game.state`는 JSON이고 턴은 `GameTurn`에 저장하므로 설정 키를 보관할 수 있다. 실제 MySQL 저장·조회는 별도 검증한다. 예전 15턴 기록도 있을 수 있어, `max_turns` 없는 과거 기록을 일괄 7턴으로 단정하지 않는다. 조기 종료 기록만으로 당시 최대 턴 수를 복원할 수는 없다.
-- 기존 `bot_win_rate()`·`difficulty_of()`와 봇 승률 표는 7턴 기준이다. 가변 턴을 전달하기 전에 7턴 이외 게임을 비교·집계에서 제외하거나 턴 수별로 분리해야 한다. 프리셋 시나리오도 7턴 측정값을 다른 길이의 게임에 그대로 적용하지 않는다.
+- Backend `app/schemas.py`의 `GameConfig`: `max_turns` 기본 7, strict 정수 1~20(범위 밖·bool·실수·문자열·null은 `422`). `create_game()`이 `model_dump()` 결과를 `Game.config`에 저장하고 God에 그대로 전달한다.
+- `GOD_MODE=mock`의 `app/god/mock_game.py`도 `config.max_turns`번째 턴에 `turns_done`으로 끝난다.
+- DB의 `Game.config`와 `Game.state`는 JSON이고 턴은 `GameTurn`에 저장하므로 설정 키를 보관할 수 있다. 실제 MySQL 저장·조회는 별도 검증한다. 예전 15턴 기록도 있을 수 있어, `max_turns` 없는 과거 기록을 일괄 7턴으로 단정하지 않는다. 조기 종료 기록만으로 당시 최대 턴 수를 복원할 수는 없으므로, Backend는 7일 단축이 서버에 배포된 2026-11-26 11:11 UTC(`SEVEN_DAYS_SINCE`) 이후에 만든 판만 7턴으로 보고 그 전 판은 길이를 모르는 판으로 둔다. DB 값은 바꾸지 않는다.
+- `bot_win_rate()`·`difficulty_of()`와 봇 승률 표는 7턴 기준이므로 `max_turns`가 7인 판에만 봇 승률을 붙이고 플레이 기록 집계에 넣는다. 다른 길이의 판은 `bot_win_rate`가 `null`이고 집계에서 빠진다. 프리셋 시나리오도 7턴 측정값을 다른 길이의 게임에 그대로 적용하지 않는다.
 - Frontend `gameApi.ts`의 `GameConfig`·`createGame()`, `GameStart.tsx`·`GamePage.tsx`의 설정 전달, `VillageBoard.tsx`의 달력·남은 날 수, `village.ts`의 마지막 날·결과 해석에서 게임의 `config.max_turns`를 사용하도록 연동한다. 기존 7일 시나리오와 통계 표시는 별도로 유지한다.
 - 공개 서버의 로그인·사용자별 요청 제한·AI 사용량 예산은 Backend·배포 담당자와 협의한다. God의 20턴 상한만으로 이를 보장하지 않는다. City 입력과 실제 LLM 프롬프트에는 최대 턴 수·정답·역할을 새로 전달하지 않는다.
 
