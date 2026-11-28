@@ -186,7 +186,7 @@ class CityCountRuntime(unittest.TestCase):
 
     def test_dynamic_rejections_do_not_touch_existing_resources(self):
         api = FakeAPI()
-        pool = CityPool(api, "city:test", transport=city_request)
+        pool = CityPool(api, "city:test", transport=city_request, max_cities=5)
         with patch.object(main, "game", None), patch.object(main, "city_pool", pool):
             main.start_game({"game_id": 1})
             old, resources, calls = main.game, copy.deepcopy(api.objects), len(api.calls)
