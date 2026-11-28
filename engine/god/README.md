@@ -308,8 +308,20 @@ God `POST /games`의 `n_cities`는 기본 5, 정수 5~7입니다. bool·실수·
 고정 실행 모드에서는 실제 준비된 City 주소 `http://city-{i}:8000`와 `N_CITIES`가 요청 도시 수 이상이어야 합니다.
 `N_CITIES=5`에서 6·7개 요청은 HTTP 503입니다. `N_CITIES=7`이면 요청 도시만 판단에 사용하며 마피아 City에는 판단을 요청하지 않습니다.
 환경변수만 올려도 City가 자동 생성되지는 않습니다. 기본 Compose와 고정 Kubernetes 설정은 City 5개 구성을 유지합니다.
-동적 Kubernetes 모드도 현재는 5개만 생성하므로 6·7개 요청은 HTTP 503으로 거부합니다.
+동적 Kubernetes 모드는 요청한 5~7개의 Pod·Service를 생성합니다. `CITY_MAX_CITIES`(기본 7, 범위 5~7)보다 큰 요청은 HTTP 503입니다.
+활성 동적 게임의 health는 실제 생성한 도시를 검사하며, 종료 후에는 `cities: {}`입니다.
 입력 및 수용량 검증은 기존 게임 교체·동적 자원 생성·정리보다 먼저 수행합니다.
+
+기본 5개 Compose 명령은 유지합니다. 선택형 확장은 저장소 루트에서 다음처럼 사용합니다.
+
+```powershell
+docker compose -f docker-compose.yml -f deploy/docker-compose.cities-7.yml up --build -d
+```
+
+확장 파일은 City 6·7을 추가하고 God·Backend의 N_CITIES를 7로 맞춥니다. 기존 City 이미지를 재사용합니다.
+이는 실행 환경 수용량이며 Backend·Frontend의 `n_cities` 입력·전달·화면 연동을 대신하지 않습니다.
+테스트 전용 수신기를 사용하는 검사는 같은 파일 목록에 `engine/tests/docker-compose.network.yml`을 함께 지정하고 God·City·api만 실행합니다.
+기존 서비스를 덮어쓰지 않도록 별도 `-p` 프로젝트명을 사용하고, 동일한 파일·프로젝트명으로 자신이 생성한 검사 컨테이너만 `down`합니다.
 
 Backend·Frontend의 `n_cities` 전달과 화면은 별도 연동이 필요합니다. 이론 실험실의 5개 도시·7턴 설정과 기존 봇 승률은 유지하며,
 도시 수가 다른 게임에 기존 통계를 그대로 적용하면 안 됩니다.
