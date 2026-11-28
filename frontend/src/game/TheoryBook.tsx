@@ -4,10 +4,14 @@ import { THEORY_TOPICS } from './theoryBook'
 import type { TopicKey } from './village'
 
 // 도해는 책을 열 때만 내려받는다. 내려받기에 실패해도 화면 전체가 죽지 않게 도해만 비운다.
+const loadFigures = () => import('./TheoryFigures')
 const TheoryFigure = lazy<ComponentType<{ topic: TopicKey }>>(() =>
-  import('./TheoryFigures').then(
+  loadFigures().then(
     (m) => ({ default: m.TheoryFigure }),
-    () => ({ default: () => null }),
+    (error) => {
+      console.error(error)
+      return { default: () => null }
+    },
   ),
 )
 
@@ -58,6 +62,10 @@ export function TheoryBook({ topic, onClose }: { topic: TopicKey | null; onClose
   const dialogRef = useRef<HTMLDialogElement>(null)
   const pageRef = useRef<HTMLDivElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
+  // 책은 닫힌 채로 먼저 마운트되므로, 그때 미리 받아 두면 처음 열 때 글이 밀리지 않는다.
+  useEffect(() => {
+    loadFigures().catch(() => {})
+  }, [])
   const backdropDownRef = useRef(false)
   const titleId = useId()
 
