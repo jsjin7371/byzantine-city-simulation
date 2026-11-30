@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { CONDORCET_NS, CONDORCET_PS, ONOFF_SAMPLE_ACTIONS, condorcetMajorityProb, onOffTrajectory } from './theoryBook'
+import { CONDORCET_NS, CONDORCET_PS, ONOFF_SAMPLE_ACTIONS, condorcetMajorityProb, onOffTrajectory } from './theoryData'
 import type { TopicKey } from './village'
 
 type FigureMeta = {

@@ -235,6 +235,7 @@ Mock과 실제 엔진은 난수를 뽑는 순서가 달라서, 같은 seed라도
 
 ```
 experiments 1 ─── N turn_results 1 ─── N city_states
+games 1 ─── N game_turns
 ```
 
 | 테이블 | 주요 컬럼 |
@@ -242,6 +243,8 @@ experiments 1 ─── N turn_results 1 ─── N city_states
 | `experiments` | id, name, status, turns, sensor_error, drop_rate, flip_rate, byzantine_count, seed, n_cities, byzantine_ids(JSON), mean_accuracy, error, created_at, started_at, finished_at |
 | `turn_results` | id, experiment_id(FK), turn, truth, accuracy · UNIQUE(experiment_id, turn) |
 | `city_states` | id, turn_result_id(FK), city, is_byzantine, hint, from_left, from_right, decision, to_left, to_right · UNIQUE(turn_result_id, city) |
+| `games` | id, status, config(JSON), state(JSON), created_at |
+| `game_turns` | game_id(FK), turn, result(JSON) · PK(game_id, turn) |
 
 - 엔진 턴 JSON의 `cities[]` 항목이 `city_states` 한 행이 된다.
 - 실험을 지우면 하위 결과도 같이 지워진다 (ON DELETE CASCADE).
@@ -440,26 +443,28 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 | GET | `/games/stats` | 플레이 기록 집계 (아래) |
 | GET | `/games/stats.csv` | 같은 집계를 CSV 파일로 (`play_stats.csv`, UTF-8 BOM) |
 
-- 요청·응답 형식은 7.7, 7.8과 같다. 백엔드는 턴 결과를 받은 그대로 저장한다 (예: `games`, `game_turns` JSON 컬럼). 테이블 설계는 4단계에서 정한다.
-- `bot_win_rate`: 같은 설정에서 `player == "bot"`의 마피아 승률 (0.0~1.0, 결과 화면 비교용). 값은 7.2 난이도 표의 측정값을 백엔드가 설정별로 들고 있다. 프리셋 밖 설정(`mafia_count` 2, 표에 없는 `sensor_error`, 기본값이 아닌 `connection`·`memory`·`share_mode`·`share_pairs`, `citizen_type` `"ai"`)이면 `null`. God은 이 필드를 모른다.
+- 요청·응답 형식은 7.7, 7.8과 같다. 백엔드는 턴 결과를 받은 그대로 `game_turns`에 저장한다 (5절).
+- `bot_win_rate`: 같은 설정에서 `player == "bot"`의 마피아 승률 (0.0~1.0, 결과 화면 비교용). 값은 7.2 난이도 표의 측정값을 백엔드가 설정별로 들고 있다. 프리셋 밖 설정(`mafia_count` 2, 표에 없는 `sensor_error`, 기본값이 아닌 `connection`·`memory`·`share_mode`·`share_pairs`, `citizen_type` `"ai"`, `max_turns`가 7이 아닌 판)이면 `null`. God은 이 필드를 모른다.
 - 새 게임을 시작하면 이전 `in_progress` 게임은 `abandoned`.
-- 플레이 기록 집계(`/games/stats`): `status == "finished"`, `player == "human"`, `citizen_type`이 `"wary"` 또는 `"majority"`(`"ai"`는 봇 승률이 없어 제외), `mafia_count` 1, `connection`·`memory`·`share_mode`·`share_pairs`가 기본값, `sensor_error`가 7.2 난이도 프리셋 값(0.48/0.4/0.3)인 판만 센다. `seed`는 따지지 않는다. 승리는 `outcome`이 `"win"` 또는 `"perfect_win"`인 판.
+- 플레이 기록 집계(`/games/stats`): `status == "finished"`, `player == "human"`, `citizen_type`이 `"wary"` 또는 `"majority"`(`"ai"`는 봇 승률이 없어 제외), `mafia_count` 1, `connection`·`memory`·`share_mode`·`share_pairs`가 기본값, `sensor_error`가 7.2 난이도 프리셋 값(0.48/0.4/0.3)이고 `max_turns`가 7인 판만 센다. `seed`는 따지지 않는다. 승리는 `outcome`이 `"win"` 또는 `"perfect_win"`인 판.
   - 응답: `{"items": [...]}`. 시민 종류 2개 × 난이도 3개 = 항상 6개 항목이며, 판이 없는 조합도 `games: 0`으로 들어간다.
   - 항목: `citizen_type`, `difficulty`(`"easy"`/`"normal"`/`"hard"`), `label`(`"쉬움"`/`"보통"`/`"어려움"`), `games`(판 수), `wins`(승리 수), `win_rate`(`wins / games`, 0판이면 `null`), `bot_win_rate`(7.2 표의 같은 난이도 봇 승률).
   - 화면에는 "N판 기준"으로 표기한다. 판 수가 적으므로 통계적 유의성은 주장하지 않는다.
   - CSV는 같은 열 순서이며, `null`은 빈 칸.
 - 실험(`/experiments`)이 `pending`·`running`이면 `POST /games`는 `409`.
 - 오류 코드(404/409/422)와 `detail` 형식은 3절과 같다.
+- God 호출에 실패하면 `502`. 게임 시작 실패는 게임을 남기지 않고, 턴 진행 실패는 게임을 `failed`로 둔다. 단 턴 요청에 God이 `409`·`422`를 돌려주면 그대로 전달하고 게임은 유지한다.
+- `GOD_MODE=mock`이면 `backend/app/god/mock_game.py`를 쓴다. 시민은 모두 다수결이라 의심도와 투표가 없다.
 
 #### 최대 턴 수 연동
 
-`max_turns`는 현재 God 엔진의 게임 생성·조회에 구현되어 있다. 기존 Backend·Frontend는 다음 연동이 필요하며, 연동 전 웹 게임은 기본 7턴으로 동작한다.
+`max_turns`는 God 엔진과 Backend에 반영되어 있고, Frontend는 게임의 `config.max_turns`로 달력·마지막 날을 표시한다. 턴 수를 고르는 화면과 요청 전달은 아직 없어 웹 게임은 기본 7턴으로 동작한다.
 
-- Backend `app/schemas.py`의 `GameConfig`: `max_turns` 기본 7, strict 정수 1~20 검증을 추가한다. 현재 스키마는 이 필드를 정의하지 않아 기본 Pydantic 처리로 버릴 수 있다. `routers/games.py:create_game()`은 `model_dump()` 결과를 God으로 전달하므로 새 필드를 포함해야 한다.
-- `GOD_MODE=mock`의 `app/god/mock_game.py`에도 7턴 고정 종료 조건이 있으므로 Backend 담당자가 동일한 설정을 반영하고 테스트해야 한다. 실제 God의 가변 턴 지원만으로 Mock 게임이 바뀌지는 않는다.
-- DB의 `Game.config`와 `Game.state`는 JSON이고 턴은 `GameTurn`에 저장하므로 설정 키를 보관할 수 있다. 실제 MySQL 저장·조회는 별도 검증한다. 예전 15턴 기록도 있을 수 있어, `max_turns` 없는 과거 기록을 일괄 7턴으로 단정하지 않는다. 조기 종료 기록만으로 당시 최대 턴 수를 복원할 수는 없다.
-- 기존 `bot_win_rate()`·`difficulty_of()`와 봇 승률 표는 7턴 기준이다. 가변 턴을 전달하기 전에 7턴 이외 게임을 비교·집계에서 제외하거나 턴 수별로 분리해야 한다. 프리셋 시나리오도 7턴 측정값을 다른 길이의 게임에 그대로 적용하지 않는다.
-- Frontend `gameApi.ts`의 `GameConfig`·`createGame()`, `GameStart.tsx`·`GamePage.tsx`의 설정 전달, `VillageBoard.tsx`의 달력·남은 날 수, `village.ts`의 마지막 날·결과 해석에서 게임의 `config.max_turns`를 사용하도록 연동한다. 기존 7일 시나리오와 통계 표시는 별도로 유지한다.
+- Backend `app/schemas.py`의 `GameConfig`: `max_turns` 기본 7, strict 정수 1~20(범위 밖·bool·실수·문자열·null은 `422`). `create_game()`이 `model_dump()` 결과를 `Game.config`에 저장하고 God에 그대로 전달한다.
+- `GOD_MODE=mock`의 `app/god/mock_game.py`도 `config.max_turns`번째 턴에 `turns_done`으로 끝난다.
+- DB의 `Game.config`와 `Game.state`는 JSON이고 턴은 `GameTurn`에 저장하므로 설정 키를 보관할 수 있다. 실제 MySQL 저장·조회는 별도 검증한다. 예전 15턴 기록도 있을 수 있어, `max_turns` 없는 과거 기록을 일괄 7턴으로 단정하지 않는다. 조기 종료 기록만으로 당시 최대 턴 수를 복원할 수는 없으므로, Backend는 7일 단축이 서버에 배포된 2026-11-26 11:11 UTC(`SEVEN_DAYS_SINCE`) 이후에 만든 판만 7턴으로 보고 그 전 판은 길이를 모르는 판으로 둔다. DB 값은 바꾸지 않는다.
+- `bot_win_rate()`·`difficulty_of()`와 봇 승률 표는 7턴 기준이므로 `max_turns`가 7인 판에만 봇 승률을 붙이고 플레이 기록 집계에 넣는다. 다른 길이의 판은 `bot_win_rate`가 `null`이고 집계에서 빠진다. 프리셋 시나리오도 7턴 측정값을 다른 길이의 게임에 그대로 적용하지 않는다.
+- Frontend `gameApi.ts`의 `gameTurns()`가 `config.max_turns`(없으면 7)를 읽어 `VillageBoard.tsx`의 달력·남은 날 수와 `village.ts`의 마지막 날 판정에 쓴다. 남은 일은 `GameStart.tsx`·`GamePage.tsx`에서 턴 수를 고르고 `createGame()`으로 전달하는 것이다. 이론 실험실 시나리오는 7일로 고정한다.
 - 공개 서버의 로그인·사용자별 요청 제한·AI 사용량 예산은 Backend·배포 담당자와 협의한다. God의 20턴 상한만으로 이를 보장하지 않는다. City 입력과 실제 LLM 프롬프트에는 최대 턴 수·정답·역할을 새로 전달하지 않는다.
 
 ### 7.10 City (게임용 `/turn`)
@@ -480,7 +485,7 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 ### 7.11 LLM 호출 위치와 키
 
 - **City가 호출한다.** 근거: 판단 주체가 City라는 구조를 지키고 God에는 규칙(공유·모순·투표)만 남긴다. compose는 기본 bridge 네트워크 하나만 쓰고 분리하지 않는다. 그래서 City 컨테이너가 외부 LLM 주소를 바로 호출할 수 있다.
-- God의 AI 시민 City 호출 시간 제한은 40초(City의 LLM 30초보다 길게, `god/main.py` 상수). 시민 5곳은 병렬로 부른다. 규칙 시민은 기본 1초.
+- God의 AI 시민 City 호출 시간 제한은 40초(City의 LLM 30초보다 길게, `god/main.py` 상수). 시민 City는 병렬로 부른다. 규칙 시민은 기본 1초.
 - 게임 전용 키를 쓴다 (PR 리뷰 키와 분리). OpenAI 호환 chat completions로 호출하고, 환경변수 `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`은 City 컨테이너에만 준다. 키가 없으면 테스트용 가짜 LLM을 쓴다 (5단계).
 - 결정, 의심도, 판단 이유는 한 번의 호출로 받는다. 같은 seed 재현은 AI 시민에 보장하지 않는다.
 - `LLM_BASE_URL`은 chat completions **전체 주소** 또는 `/v1` 기본 주소다 (예: `https://api.groq.com/openai/v1`). `/v1`로 끝나면 `/chat/completions`를 붙인다. 기존 전체 주소와 게이트웨이의 끝 슬래시는 유지하며, 비면 OpenAI 기본 주소다.

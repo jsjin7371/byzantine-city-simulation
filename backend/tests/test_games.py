@@ -1,8 +1,10 @@
 import csv
 import io
+from datetime import datetime
 
 from app.god.client import GodGameError
 from app.models import Experiment, Game, Status
+from app.routers.games import SEVEN_DAYS_SINCE
 from app.schemas import GameConfig
 
 
@@ -49,11 +51,31 @@ def test_share_pairs_announced(client):
     assert start(client, share_mode="none")["next_share_pairs"] == []
 
 
+def test_max_turns(client):
+    """설정한 턴 수에서 끝나고, config에 저장돼 조회·God 전달에 그대로 쓰인다."""
+    assert start(client)["config"]["max_turns"] == 7  # 생략하면 기존 7턴
+    state = start(client, max_turns=3)
+    assert state["config"]["max_turns"] == 3
+    for t in range(1, 4):
+        r = play(client, state, t).json()
+        assert r["game_over"] == (t == 3)
+    assert r["end_reason"] == "turns_done" and r["next_hints"] is None
+    assert client.get(f"/games/{state['game_id']}").json()["status"] == "finished"
+    assert play(client, state, 4).status_code == 409
+
+
+def test_max_turns_invalid(client):
+    for bad in (0, 21, -1, True, 5.0, "5", None):
+        r = client.post("/games", json={"seed": 1, "max_turns": bad})
+        assert r.status_code == 422, bad
+
+
 def test_bot_win_rate(client):
     assert start(client, mafia_count=1, sensor_error=0.48)["bot_win_rate"] == 0.57
     assert start(client, mafia_count=1, sensor_error=0.4, citizen_type="majority")["bot_win_rate"] == 0.736
     assert start(client, mafia_count=1, sensor_error=0.3, citizen_type="ai")["bot_win_rate"] is None
     assert start(client, sensor_error=0.3, share_mode="none")["bot_win_rate"] is None
+    assert start(client, mafia_count=1, sensor_error=0.48, max_turns=5)["bot_win_rate"] is None  # 7턴 측정값
 
 
 def test_errors(client):
@@ -107,11 +129,14 @@ def test_start_failure_leaves_no_game(client):
         assert client.get(f"/games/{prev['game_id']}").json()["status"] == "in_progress"
 
 
-def add_game(client, status="finished", outcome="win", **cfg):
-    """집계 테스트용으로 God 없이 끝난 게임 행을 바로 넣는다."""
+def add_game(client, status="finished", outcome="win", created_at=None, legacy=False, **cfg):
+    """집계 테스트용으로 God 없이 끝난 게임 행을 바로 넣는다. legacy면 max_turns가 없던 때의 config."""
     config = GameConfig(**{"sensor_error": 0.4, **cfg}).model_dump()
+    if legacy:
+        del config["max_turns"]
     with client.app.state.session_factory() as s:
-        s.add(Game(status=status, config=config, state={"outcome": outcome}))
+        when = {"created_at": created_at} if created_at else {}  # 없으면 기본값(지금)
+        s.add(Game(status=status, config=config, state={"outcome": outcome}, **when))
         s.commit()
 
 
@@ -150,6 +175,27 @@ def test_stats_counts_only_human_default_finished(client):
     majority = stats_row(client, "majority", "hard")
     assert (majority["games"], majority["wins"], majority["win_rate"], majority["bot_win_rate"]) == (1, 0, 0.0, 0.490)
     assert sum(i["games"] for i in client.get("/games/stats").json()["items"]) == 5
+
+
+def test_stats_counts_only_seven_turn_games(client):
+    """봇 승률이 7턴 측정값이라 7턴 판만 센다. max_turns가 없는 옛 기록은 7일 배포 뒤에 만든 판만 7턴으로 본다."""
+    add_game(client, outcome="win")
+    add_game(client, outcome="win", max_turns=5)  # 제외
+    add_game(client, outcome="win", max_turns=15)  # 제외
+    add_game(client, outcome="loss", legacy=True, created_at=SEVEN_DAYS_SINCE)  # 배포 뒤 → 7턴
+    add_game(client, outcome="win", legacy=True, created_at=datetime(2026, 11, 26, 11, 0))  # 배포 전 → 제외
+    wary = stats_row(client, "wary", "normal")
+    assert (wary["games"], wary["wins"]) == (2, 1)
+
+
+def test_legacy_game_bot_win_rate(client):
+    """옛 기록 조회 때도 같은 기준으로 봇 승률을 붙인다."""
+    add_game(client, status="finished", legacy=True, created_at=SEVEN_DAYS_SINCE)
+    add_game(client, status="finished", legacy=True, created_at=datetime(2026, 11, 20))
+    with client.app.state.session_factory() as s:
+        new_id, old_id = sorted(g.id for g in s.query(Game).all())[-2:]
+    assert client.get(f"/games/{new_id}").json()["bot_win_rate"] == 0.31
+    assert client.get(f"/games/{old_id}").json()["bot_win_rate"] is None
 
 
 def test_stats_from_real_game(client):
