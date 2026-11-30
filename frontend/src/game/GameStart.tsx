@@ -839,6 +839,16 @@ export function GameStart({
           />
           <OptionPlank
             y={354}
+            rotate={-0.3}
+            ariaLabel="한 판 길이"
+            label="날 수:"
+            items={turnItems}
+            value={`${turns}`}
+            onChange={(value) => onTurns(Number(value) as TurnChoice)}
+            optionRefs={turnRefs}
+          />
+          <OptionPlank
+            y={436}
             rotate={0.4}
             ariaLabel="주민 종류"
             label="주민:"
@@ -847,25 +857,14 @@ export function GameStart({
             onChange={onCitizenType}
             optionRefs={citizenRefs}
           />
-          <OptionPlank
-            y={436}
-            rotate={-0.3}
-            ariaLabel="한 판 길이"
-            label="날 수:"
-            items={turnItems}
-            value={`${turns}`}
-            onChange={(value) => onTurns(Number(value) as TurnChoice)}
-            optionRefs={turnRefs}
-            extra={
-              turns !== DEFAULT_TURNS && (
-                <text x="1052" y="40" fontSize="16" fontWeight="700" className="vb-pencil-sm">
-                  봇 비교는 {DEFAULT_TURNS}일 판만 있어요
-                </text>
-              )
-            }
-          />
 
           <g transform={`translate(0, ${TURN_PLANK_SHIFT})`}>
+          {/* 7일이 아닌 판 안내. 봇 승률은 7일 판에서만 측정되어 있다. */}
+          {turns !== DEFAULT_TURNS && (
+            <text x="576" y="441" fontSize="17" fontWeight="700" textAnchor="middle" className="vb-rust">
+              봇 비교는 {DEFAULT_TURNS}일 판만 있어요
+            </text>
+          )}
           {/* 표지판과 아래 쪽지 3장을 잇는 작은 끈 */}
           <g stroke="#5a3d22" strokeWidth="2" strokeDasharray="3 3" opacity="0.75" filter="url(#vs-rough-sm)" aria-hidden="true">
             <line x1="432" y1="420" x2="420" y2="449" />
