@@ -34,10 +34,10 @@ function Balance({ scale, me }: { scale: Scale; me: number }) {
       {pan(1)}
       {pan(-1)}
       <circle cx="60" cy="24" r="2.5" className="vl-pivot" />
-      <text x="18" y="71" fontSize="12.5" fontWeight="700" textAnchor="middle" className="vl-pan-label">
+      <text x="18" y="72" fontSize="15" fontWeight="700" textAnchor="middle" className="vl-pan-label">
         대피
       </text>
-      <text x="102" y="71" fontSize="12.5" fontWeight="700" textAnchor="middle" className="vl-pan-label">
+      <text x="102" y="72" fontSize="15" fontWeight="700" textAnchor="middle" className="vl-pan-label">
         잔류
       </text>
     </svg>
@@ -139,6 +139,7 @@ export function VillageLog({
   lines,
   day,
   citizenType = 'wary',
+  ring = false,
   live = false,
   tonightScale = null,
   highlight = null,
@@ -149,6 +150,7 @@ export function VillageLog({
   lines: Line[] | null
   day?: number
   citizenType?: CitizenType
+  ring?: boolean
   live?: boolean
   tonightScale?: { city: number; votes: TonightVotes } | null
   highlight?: 'log' | 'scale' | 'votes' | null
@@ -235,7 +237,13 @@ export function VillageLog({
         )}
       </div>
       <div ref={log} className={live ? 'vl-log is-live' : 'vl-log'} aria-live={live ? 'polite' : undefined}>
-        {!entries && <p className="vl-event is-quiet">아직 첫날 밤이 오지 않았어요. 집마다 쪽지를 고르고 밤으로 넘겨 보세요.</p>}
+        {!entries && (
+          <p className="vl-event is-quiet">
+            {ring
+              ? '아직 첫날 밤이 오지 않았어요. 양옆 두 집의 쪽지를 고르고 밤으로 넘겨 보세요.'
+              : '아직 첫날 밤이 오지 않았어요. 집마다 쪽지를 고르고 밤으로 넘겨 보세요.'}
+          </p>
+        )}
         {entries?.map((entry, i) => {
           if (entry.kind === 'when') {
             return (

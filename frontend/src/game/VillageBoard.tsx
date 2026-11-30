@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FocusEvent, RefObject } from 'react'
 import { decisions } from '../components/results/resultLabels'
-import { SUSPICION, TOTAL_TURNS } from '../gameApi'
+import { SUSPICION, gameTurns } from '../gameApi'
 import type { Claim, GameState, TurnResult } from '../gameApi'
 import { onActivateKey } from '../lib/keyboard'
 import { SharedVillageDefs } from './SharedVillageDefs'
-import { PHASE_LABEL, TRAILS, VOTE_ANIM, changedHouses, clashingPairs, contradictionKnotCopy, pairMid, reached, scaleLeader, sharePath, stagedHouses, suspicionLinks, suspicionPreview, talkNotes, tally, villageHouses, voteAnimDelays, worsens } from './village'
-import type { House, Phase, Preview, Scale, SuspicionLink, TutorialHighlight } from './village'
+import { PHASE_LABEL, RING_TRAILS, TRAILS, VOTE_ANIM, allSharePath, changedHouses, clashingPairs, contradictionKnotCopy, nextObservationTag, pairMid, reached, scaleLeader, shareBadgeLabel, sharePath, stagedHouses, suspicionLinks, suspicionPreview, talkNotes, tally, trialStampCopy, trialStampMode, villageHouses, voteAnimDelays, worsens } from './village'
+import type { House, Phase, Preview, Scale, SuspicionLink, TrialStampMode, TutorialHighlight } from './village'
 import './village.css'
 
 const PLAZA = { x: 450, y: 345 }
 const STAMP = { minW: 136, charW: 13, padX: 28, y: PLAZA.y + 54, h: 32 }
+const STAMP_PILL = { minW: 86, charW: 10.5, padX: 22, y: PLAZA.y + 19, h: 26 }
 const CELL_W = 38
 const TREES = [
   [60, 150], [112, 178], [40, 455], [82, 505], [44, 560], [850, 150], [806, 182], [860, 300], [818, 346], [866, 400],
@@ -19,7 +20,6 @@ const TREES = [
 const STONES = [
   [380, 345], [398, 315], [430, 298], [470, 298], [502, 315], [520, 345], [502, 376], [470, 392], [430, 392], [398, 376],
 ]
-const cellX = (day: number) => 150 + 44 * (day - 1)
 
 // 목업 A3의 공용 그림 (거친 선 필터, 오두막, 깃발, 창문, 말)
 function Defs() {
@@ -63,14 +63,15 @@ function Defs() {
       <g id="vb-pawn">
         <ellipse cy="14" rx="12" ry="4" fill="#2a1a0c" opacity=".35" />
         <path d="M-11 14 Q0 -26 11 14 Z" fill="#d9a95f" stroke="#4a3119" strokeWidth="2" />
-        <circle cy="-10" r="9" fill="#d9a95f" stroke="#4a3119" strokeWidth="2" />
+        <circle cy="-10.5" r="10.5" fill="#d9a95f" stroke="#4a3119" strokeWidth="2" />
       </g>
     </defs>
   )
 }
 
-// 풀밭, 오솔길, 공터, 광장, 숲 (바뀌지 않는 바닥판)
-function Ground() {
+// 풀밭, 오솔길, 공터, 광장, 숲 (바뀌지 않는 바닥판). 고리 연결에서는 양옆 이웃끼리 이어진 길을 그린다.
+function Ground({ ring = false }: { ring?: boolean }) {
+  const trails = ring ? RING_TRAILS : TRAILS
   return (
     <g aria-hidden>
       <rect width="900" height="660" fill="#93a85a" />
@@ -78,10 +79,10 @@ function Ground() {
       <g filter="url(#vb-rough)">
         <g fill="none" strokeLinecap="round">
           <g stroke="#9c7442" strokeWidth="20">
-            {TRAILS.map((d) => <path key={d} d={d} />)}
+            {trails.map((d) => <path key={d} d={d} />)}
           </g>
           <g stroke="#c9a068" strokeWidth="13">
-            {TRAILS.map((d) => <path key={d} d={d} />)}
+            {trails.map((d) => <path key={d} d={d} />)}
           </g>
         </g>
         <g fill="#d9bb7c" stroke="#a9884f" strokeWidth="2">
@@ -95,7 +96,9 @@ function Ground() {
         <g fill="#9f9886" stroke="#5f5a4c" strokeWidth="1.5">
           {STONES.map(([x, y]) => <ellipse key={`${x}-${y}`} cx={x} cy={y} rx="9" ry="6" />)}
         </g>
-        {TREES.map(([x, y]) => <use key={`${x}-${y}`} href="#vb-tree" x={x} y={y} />)}
+        {TREES.filter(([x, y]) => !(ring && y >= 225 && y <= 238 && x >= 360 && x <= 540)).map(([x, y]) => (
+          <use key={`${x}-${y}`} href="#vb-tree" x={x} y={y} />
+        ))}
       </g>
     </g>
   )
@@ -187,20 +190,23 @@ function Sky({ danger, highlighted = false }: { danger: boolean; highlighted?: b
   )
 }
 
-// 달력 트랙 15칸. 지난 날은 짙게, 말은 오늘(끝났으면 마지막 날)에 선다.
-function Calendar({ turn, over }: { turn: number; over: boolean }) {
-  const day = over ? turn : Math.min(turn + 1, TOTAL_TURNS)
-  const left = TOTAL_TURNS - turn
+// 달력 트랙. 지난 날은 짙게, 말은 오늘(끝났으면 마지막 날)에 선다. 칸 간격은 한 판 길이(total)에 맞춘다.
+function Calendar({ turn, over, total }: { turn: number; over: boolean; total: number }) {
+  const step = Math.floor((654 - CELL_W) / Math.max(1, total - 1))
+  const cellX = (d: number) => 150 + step * (d - 1)
+  const day = over ? turn : Math.min(turn + 1, total)
+  const left = total - turn
   const px = cellX(day) + CELL_W / 2
+  const lastCx = cellX(total) + CELL_W / 2
   return (
-    <g role="img" aria-label={`달력: 마지막 밤 D-${left}, ${day}/${TOTAL_TURNS}일`}>
+    <g role="img" aria-label={`달력: 마지막 밤 D-${left}, ${day}/${total}일`}>
       <rect x="0" y="598" width="900" height="62" fill="#7a5530" />
       <rect x="0" y="598" width="900" height="62" filter="url(#vb-grain)" />
       <text x="30" y="620" fontSize="14" fontWeight="700" className="vb-light">
         마지막 밤
       </text>
       <g filter="url(#vb-rough)" stroke="#4a3119" strokeWidth="1.5">
-        {Array.from({ length: TOTAL_TURNS }, (_, i) => i + 1).map((d) => (
+        {Array.from({ length: total }, (_, i) => i + 1).map((d) => (
           <rect
             key={d}
             x={cellX(d)}
@@ -208,13 +214,13 @@ function Calendar({ turn, over }: { turn: number; over: boolean }) {
             width={CELL_W}
             height={CELL_W}
             rx="4"
-            fill={d === TOTAL_TURNS ? '#8fa0a8' : d <= turn ? '#b99662' : '#ecd9aa'}
+            fill={d === total ? '#8fa0a8' : d <= turn ? '#b99662' : '#ecd9aa'}
           />
         ))}
-        <path d="M785 629 m0 -1 a3 3 0 1 1 3 3 a7 7 0 1 1 -7 -7 a11 11 0 0 1 11 11" fill="none" stroke="#2c3d4f" strokeWidth="2.4" strokeLinecap="round" />
+        <path d={`M${lastCx} 629 m0 -1 a3 3 0 1 1 3 3 a7 7 0 1 1 -7 -7 a11 11 0 0 1 11 11`} fill="none" stroke="#2c3d4f" strokeWidth="2.4" strokeLinecap="round" />
       </g>
       <g fontSize="13.5" fontWeight="700" textAnchor="middle" className="vb-cal-num" aria-hidden>
-        {Array.from({ length: TOTAL_TURNS - 1 }, (_, i) => i + 1)
+        {Array.from({ length: total - 1 }, (_, i) => i + 1)
           .filter((d) => d !== day)
           .map((d) => (
             <text key={d} x={cellX(d) + CELL_W / 2} y="642">
@@ -231,36 +237,45 @@ function Calendar({ turn, over }: { turn: number; over: boolean }) {
         D-{left}
       </text>
       <text x="852" y="642" fontSize="14" fontWeight="700" textAnchor="middle" className="vb-light" aria-hidden>
-        {day}/{TOTAL_TURNS}일
+        {day}/{total}일
       </text>
     </g>
   )
 }
 
-// 보드 하단 상시 범례: 깃발(지난밤 결정)과 창문 불빛(다음 관측).
+// 보드 하단 상시 범례: 깃발(지난밤 결정), 창문 불빛(맞음/틀림), 집 아래 꼬리표(오늘 밤 관측 값).
 function BoardLegend() {
   return (
     <g
       className="vb-legend"
       role="img"
-      aria-label="보드 범례: 깃발은 지난밤 결정(대피/잔류)이에요. 창문 불이 켜지면 다음 관측이 맞고, 꺼지면 틀려요."
+      aria-label="보드 범례: 깃발은 지난밤 결정(대피/잔류)이에요. 창문 불이 켜지면 오늘 밤 관측이 맞고, 꺼지면 틀려요. 집 아래 꼬리표에 오늘 밤 관측 값이 적혀 있어요."
     >
       <rect x="0" y="660" width="900" height="38" fill="#efe0b9" />
       <line x1="0" y1="660" x2="900" y2="660" stroke="#4a3119" strokeWidth="2" />
       <g aria-hidden>
-        <use href="#vb-flag-evacuate" transform="translate(108,691) scale(.48)" />
-        <use href="#vb-flag-stay" transform="translate(136,691) scale(.48)" />
-        <text x="168" y="684" fontSize="14.5" fontWeight="700">
-          깃발: 지난밤 결정(대피/잔류)
+        <use href="#vb-flag-evacuate" transform="translate(42,691) scale(.46)" />
+        <use href="#vb-flag-stay" transform="translate(68,691) scale(.46)" />
+        <text x="96" y="685" fontSize="16.5" fontWeight="700">
+          깃발: 지난밤 결정
         </text>
-        <line x1="420" y1="669" x2="420" y2="689" stroke="#c3a878" strokeWidth="1.5" />
-        <use href="#vb-win-on" transform="translate(450,679) scale(.85)" />
-        <text x="468" y="684" fontSize="14.5" fontWeight="700">
-          창문 불 켜짐: 다음 관측 맞음
+        <line x1="248" y1="669" x2="248" y2="689" stroke="#c3a878" strokeWidth="1.5" />
+        <use href="#vb-win-on" transform="translate(272,679) scale(.82)" />
+        <text x="290" y="685" fontSize="16.5" fontWeight="700">
+          창문 불 켜짐: 맞음
         </text>
-        <use href="#vb-win-off" transform="translate(698,679) scale(.85)" />
-        <text x="714" y="684" fontSize="14.5" fontWeight="700">
+        <use href="#vb-win-off" transform="translate(456,679) scale(.82)" />
+        <text x="474" y="685" fontSize="16.5" fontWeight="700">
           꺼짐: 틀림
+        </text>
+        <line x1="576" y1="669" x2="576" y2="689" stroke="#c3a878" strokeWidth="1.5" />
+        <g transform="translate(592,679)" className="vb-obs-tag is-lit">
+          <rect x="0" y="-10" width="28" height="20" rx="4" strokeWidth="1.6" />
+          <use href="#vb-win-on" transform="translate(8.5,0) scale(.56)" />
+          <path d="M17 -2 H24 M17 3 H22" stroke="#6b4a2a" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+        <text x="628" y="685" fontSize="16.5" fontWeight="700">
+          집 아래 꼬리표: 오늘 밤 관측
         </text>
       </g>
     </g>
@@ -274,6 +289,7 @@ function houseLabel(h: House, playerCity: number) {
   const name = `${h.city}번 집`
   if (h.role === 'player') return `${name}, 나(마피아)`
   if (h.role === 'colleague') return `${name}, 동료 마피아`
+  const obs = nextObservationTag(h)
   const others = h.suspicions
     ? Object.entries(h.suspicions)
         .map(([city, value]) => [Number(city), value] as const)
@@ -284,9 +300,10 @@ function houseLabel(h: House, playerCity: number) {
   return [
     `${name}, 주민`,
     h.flag ? `지난밤 결정 ${decisions[h.flag]}` : '아직 결정 없음',
-    h.lit != null && `다음 관측 ${h.lit ? '맞음(불 켜짐)' : '틀림(불 꺼짐)'}`,
-    h.suspicion != null &&
-      `나에 대한 의심도 ${h.suspicion}${h.suspicion >= SUSPICION.threshold ? ', 재판 기준 넘음' : ''}`,
+    obs?.aria,
+    h.reachable &&
+      h.suspicion != null &&
+      `나에 대한 의심도 ${h.suspicion}${h.suspicion >= SUSPICION.threshold ? ', 재판 기준 도달' : ''}`,
     ...others,
     !h.reachable && '쪽지를 보낼 수 없음',
   ]
@@ -296,7 +313,7 @@ function houseLabel(h: House, playerCity: number) {
 
 // 집 하나. pick이 있으면 눌러서 쪽지를 여는 버튼이 된다 (명세 1번).
 // changed: 어제와 달라진 점 (힌트 바뀜, 새 점선). 어제 쪽지를 그대로 두었으니 여기만 다시 보면 된다.
-type Pick = { claim?: Claim; open: boolean; preview: Preview | null; changed?: string[]; onOpen: () => void }
+type Pick = { mode?: 'note' | 'suspicion'; claim?: Claim; open: boolean; preview: Preview | null; changed?: string[]; onOpen: () => void }
 
 const VOTE_ROWS = [
   { side: 1 as const, claim: 'evacuate' as const, label: '대피', top: 6, tagRx: 7, blkRx: 2.5, dotFill: '#f3e7c6' },
@@ -392,6 +409,7 @@ function VoteStack({ x, y, scale, me, animate }: { x: number; y: number; scale: 
 function HouseView({
   h,
   playerCity,
+  isNight = false,
   pick,
   inspect,
   voteBar,
@@ -402,6 +420,7 @@ function HouseView({
 }: {
   h: House
   playerCity: number
+  isNight?: boolean
   pick?: Pick
   inspect?: { onEnter: () => void; onLeave: () => void; onFocus: (e: FocusEvent<SVGGElement>) => void; onBlur: () => void }
   voteBar?: { scale: Scale; me: number; animate: boolean }
@@ -411,15 +430,36 @@ function HouseView({
   pointed?: boolean
 }) {
   const { x, y } = h
+  const obs = !isNight ? nextObservationTag(h) : null
+  const obsW = obs ? (obs.lit ? 162 : 202) : 0
+  const showSuspicion = h.suspicion != null && h.reachable
+  const obsY = showSuspicion ? y + 67 : y + 26
   const base = `${houseLabel(h, playerCity)}${swayed ? ', 내 쪽지에 넘어옴' : ''}`
+  const isSusPick = pick?.mode === 'suspicion'
   const label = pick
-    ? `${base}${pick.changed ? `, 변동: ${pick.changed.join(', ')}` : ''}. 쪽지 고르기, 지금 ${pick.claim ? decisions[pick.claim] : '없음'}${pick.preview ? `, ${previewText(pick.preview)}` : ''}`
+    ? isSusPick
+      ? `${base}. 의심선 보기`
+      : `${base}${pick.changed ? `, 변동: ${pick.changed.join(', ')}` : ''}. 쪽지 고르기, 지금 ${pick.claim ? decisions[pick.claim] : '없음'}${pick.preview ? `, ${previewText(pick.preview)}` : ''}`
     : base
   const mafia = h.role !== 'citizen'
   const over = h.suspicion != null && h.suspicion >= SUSPICION.threshold
   // 어긋난 쪽지 한 장이면 재판: 막대가 약하게 두근거린다
   const near = !over && h.suspicion != null && h.suspicion >= SUSPICION.threshold - SUSPICION.disagree
-  const postX = -48 + 0.96 * SUSPICION.threshold
+  const postX = 2 + 0.96 * SUSPICION.threshold
+  const gaugePreview =
+    h.suspicion != null && pick?.preview && (pick.preview.next !== h.suspicion || pick.preview.trial)
+      ? pick.preview
+      : null
+  const gaugeLeft = over ? -22 : 0
+  const valDigits = h.suspicion != null ? String(h.suspicion).length : 0
+  const badgeW = valDigits >= 3 ? 36 : 30
+  const curRight = over ? 104 + badgeW : 106 + valDigits * 10.3
+  const previewX = curRight + 6
+  const previewW = gaugePreview
+    ? 16.7 + String(gaugePreview.next).length * 10 + (gaugePreview.trial ? 38 : 0)
+    : 0
+  const gaugeRight = gaugePreview ? previewX + previewW : curRight
+  const gaugeCx = (gaugeLeft + curRight) / 2 // 미리보기 글자는 빼고 잡아 쪽지를 골라도 막대가 움직이지 않게
   const hlHouse = Boolean(pick && pointed)
   const hlWindow = highlight === 'windows'
   const hlSuspicion = highlight === 'suspicion'
@@ -431,7 +471,13 @@ function HouseView({
     <g
       className={`vb-house${h.role === 'citizen' && !h.reachable ? ' is-far' : ''}${pick?.open ? ' is-open' : ''}${hlHouse ? ' vb-tut-hl' : ''}`}
       {...(pick
-        ? { role: 'button', tabIndex: 0, 'aria-expanded': pick.open, onClick: pick.onOpen, onKeyDown: onActivateKey(pick.onOpen) }
+        ? {
+            role: 'button',
+            tabIndex: 0,
+            ...(isSusPick ? { 'aria-pressed': pick.open } : { 'aria-expanded': pick.open }),
+            onClick: pick.onOpen,
+            onKeyDown: onActivateKey(pick.onOpen),
+          }
         : focusable
           ? { role: 'group', tabIndex: 0 }
           : { role: 'img' })}
@@ -450,7 +496,23 @@ function HouseView({
           <use href="#vb-hut-dark" />
         </g>
       ) : (
-        <use href={mafia ? '#vb-hut-dark' : '#vb-hut'} x={x} y={y} filter="url(#vb-rough)" />
+        <use href={mafia ? '#vb-hut-dark' : '#vb-hut'} x={x} y={y} className="vb-hut-art" filter="url(#vb-rough)" />
+      )}
+      {h.role === 'citizen' && !h.reachable && !isNight && (
+        <g className="vb-far-tag" transform={`translate(${x},${y - 84})`} aria-hidden="true">
+          <rect x="-44" y="-11" width="88" height="22" rx="11" strokeWidth="1.5" />
+          <text y="4.5" fontSize="13" fontWeight="700" textAnchor="middle">
+            직접 못 보냄
+          </text>
+        </g>
+      )}
+      {h.role === 'colleague' && (
+        <g className="vb-ally-tag" transform={`translate(${x + 14},${y - 80})`} aria-hidden="true">
+          <rect x="-48" y="-11" width="96" height="22" rx="11" strokeWidth="1.5" />
+          <text y="4.5" fontSize="13" fontWeight="700" textAnchor="middle">
+            동료 · 늘 거짓
+          </text>
+        </g>
       )}
       {h.role === 'player' ? (
         <g>
@@ -473,7 +535,7 @@ function HouseView({
         </text>
       )}
       {h.flag && (
-        <g transform={`translate(${x + 28},${y - 62})`}>
+        <g transform={`translate(${h.reachable ? x + 28 : x + 46},${h.reachable ? y - 62 : y - 34})`}>
           <g
             key={freshFlag ? `fresh-${h.flag}` : h.flag}
             className={`vb-flag${freshFlag ? ' is-fresh' : ''}${freshFlag && voteBar ? ' after-votes' : ''}${hlFlag ? ' vb-tut-hl' : ''}`}
@@ -501,47 +563,88 @@ function HouseView({
           {hlWindow && <rect className="vb-tut-ring" x={x - 32} y={y - 33} width="28" height="26" rx="6" aria-hidden />}
         </g>
       )}
-      {h.suspicion != null && (
+      {showSuspicion && h.suspicion != null && (
         <g
-          transform={`translate(${x - 20},${y + 30})`}
+          transform={`translate(${x - gaugeCx},${y + 19})`}
           className={`${over ? 'vb-gauge is-over' : near ? 'vb-gauge is-near' : 'vb-gauge'}${hlSuspicion ? ' vb-tut-hl' : ''}`}
         >
-          {hlSuspicion && <rect className="vb-tut-ring" x="-56" y="-15" width="146" height="41" rx="8" aria-hidden />}
-          <rect x="-50" y="-5" width="100" height="10" rx="5" fill="#5a3d22" />
-          <rect className="vb-gauge-fill" x="-48" y="-3" width="96" height="6" rx="3" style={{ transform: `scaleX(${Math.min(h.suspicion, 100) / 100})` }} />
+          {hlSuspicion && (
+            <rect
+              className="vb-tut-ring"
+              x={gaugeLeft - 6}
+              y="-15"
+              width={gaugeRight - gaugeLeft + 12}
+              height="48"
+              rx="8"
+              aria-hidden
+            />
+          )}
+          <rect x="0" y="-5" width="100" height="10" rx="5" fill="#5a3d22" />
+          <rect
+            className="vb-gauge-fill"
+            x="2"
+            y="-3"
+            width="96"
+            height="6"
+            rx="3"
+            style={{ transform: `scaleX(${Math.min(h.suspicion, 100) / 100})` }}
+          />
           {/* 재판 기준 60 말뚝 */}
           <g className="vb-post">
             <path d={`M${postX} -9 V10`} />
             <path d={`M${postX - 5} -9 H${postX + 5}`} />
-            <text x={postX} y="22" fontSize="11.5" fontWeight="700" textAnchor="middle" className="vb-post-label" aria-hidden>
+            <rect x={postX - 31} y="12" width="62" height="19" rx="4" className="vb-post-tag" aria-hidden />
+            <text x={postX} y="26.5" fontSize="15" fontWeight="700" textAnchor="middle" className="vb-post-label" aria-hidden>
               재판 {SUSPICION.threshold}
             </text>
           </g>
           {over && (
             <g className="vb-knot" aria-hidden>
-              <circle cx="-62" r="10" fill="#a8361f" stroke="#4a1a10" strokeWidth="1.5" />
-              <text x="-62" y="5.5" fontSize="15" fontWeight="800" textAnchor="middle" className="vb-light">
+              <circle cx="-12" r="10" fill="#a8361f" stroke="#4a1a10" strokeWidth="1.5" />
+              <text x="-12" y="5.5" fontSize="15" fontWeight="800" textAnchor="middle" className="vb-light">
                 !
               </text>
             </g>
           )}
-          {over && <rect x="53" y="-14" width="32" height="26" rx="3" fill="#a8361f" />}
-          <text x="56" y="6" fontSize="18" fontWeight="700" className={over ? 'vb-light' : undefined}>
+          {over && <rect x="104" y="-14" width={badgeW} height="26" rx="3" fill="#a8361f" />}
+          <text
+            x={over ? 104 + badgeW / 2 : 106}
+            y="6"
+            fontSize="18"
+            fontWeight="700"
+            textAnchor={over ? 'middle' : undefined}
+            className={over ? 'vb-light' : undefined}
+          >
             {h.suspicion}
           </text>
-          {pick?.preview && (pick.preview.next !== h.suspicion || pick.preview.trial) && (
-            <text x="88" y="6" fontSize="17.5" fontWeight="700" className={worsens(pick.preview) ? 'vb-rust' : 'vb-green'}>
-              →{pick.preview.next}
-              {pick.preview.trial && ' 재판'}
+          {gaugePreview && (
+            <text x={previewX} y="6" fontSize="17.5" fontWeight="700" className={worsens(gaugePreview) ? 'vb-rust' : 'vb-green'}>
+              →{gaugePreview.next}
+              {gaugePreview.trial && ' 재판'}
             </text>
           )}
+        </g>
+      )}
+      {obs && (
+        <g
+          className={`vb-obs-tag ${obs.lit ? 'is-lit' : 'is-dim'}${hlWindow ? ' vb-tut-hl' : ''}`}
+          transform={`translate(${x},${obsY})`}
+          aria-hidden="true"
+        >
+          <rect x={-obsW / 2} y="-13" width={obsW} height="26" rx="4" strokeWidth="1.8" />
+          <use href={obs.lit ? '#vb-win-on' : '#vb-win-off'} transform={`translate(${-obsW / 2 + 12},0) scale(.7)`} />
+          <text x="9" y="5.5" fontSize="16" fontWeight="700" textAnchor="middle">
+            오늘 밤 관측: {decisions[obs.claim]}
+            {!obs.lit && <tspan className="vb-obs-wrong">(틀림)</tspan>}
+          </text>
+          {hlWindow && <rect className="vb-tut-ring" x={-obsW / 2 - 4} y="-17" width={obsW + 8} height="34" rx="8" />}
         </g>
       )}
       {pick?.claim && <use href={`#vb-note-${pick.claim}`} x={x + 70} y={y - 30} />}
       {pick?.changed && (
         <g
           className={hlChanged ? 'vb-new vb-tut-hl' : 'vb-new'}
-          transform={`translate(${x - 10},${y + (h.suspicion != null ? 70 : 54)})`}
+          transform={`translate(${x},${y + (h.suspicion != null ? 95 : 56)})`}
           aria-hidden
         >
           <rect x="-92" y="-11.5" width="184" height="23" rx="11.5" />
@@ -557,84 +660,152 @@ function HouseView({
 
 // 광장 재판: 투표한 시민의 말이 광장에서 지목한 집으로 실을 잇는다.
 // shown: 지금까지 나온 지목 수, verdict: 판정 도장을 찍었는가 (연출 중에는 한 명씩).
+// showArrows: 밤 연출 중이거나 낮 상태에서 광장(도장·표 꼬리표)에 마우스·초점이 올라갔을 때만 투표 화살표를 그린다.
+// stampMode: 'full'(원래 크기 도장), 'compact'(광장 위 작은 꼬리표), 'dimmed'(의심 선 표시 중 흐린 꼬리표).
 function Trial({
   vote,
   houses,
   shown = Infinity,
   verdict = true,
+  showArrows,
+  stampMode,
+  inspect,
 }: {
   vote: NonNullable<TurnResult['vote']>
   houses: House[]
   shown?: number
   verdict?: boolean
+  showArrows: boolean
+  stampMode: TrialStampMode
+  inspect?: {
+    onEnter: () => void
+    onLeave: () => void
+    onFocus: (e: FocusEvent<SVGGElement>) => void
+    onBlur: () => void
+  }
 }) {
   const at = (city: number) => houses.find((h) => h.city === city)!
   const ballots = Object.entries(vote.ballots).slice(0, shown)
   const votes = tally(Object.fromEntries(ballots))
-  const stamp =
-    vote.accused === null ? '과반 없음' : `${vote.accused}번 집 ${vote.caught ? '발각' : '무고한 주민 지목'}`
+  const { full: stamp, compact: compactStamp } = trialStampCopy(vote)
   const stampW = Math.max(STAMP.minW, stamp.length * STAMP.charW + STAMP.padX)
   const stampX = PLAZA.x - stampW / 2
+  const pillW = Math.round(Math.max(STAMP_PILL.minW, compactStamp.length * STAMP_PILL.charW + STAMP_PILL.padX))
+  const pillX = PLAZA.x - pillW / 2
+  const fullStamp = stampMode === 'full'
   // 연출 중에는 지금까지 나온 지목만 읽어 준다
   const label = `광장 재판: ${ballots.map(([from, to]) => `${from}번이 ${to}번 지목`).join(', ')}${
     verdict ? `. 결과 ${stamp}` : ''
   }`
+  const stampNode = verdict && (
+    <>
+      <g
+        className={`vb-stamp${vote.caught ? ' is-caught' : ''}${fullStamp ? '' : ' is-collapsed'}`}
+        aria-hidden="true"
+      >
+        <rect x={stampX} y={STAMP.y} width={stampW} height={STAMP.h} rx="3" strokeWidth="2.5" />
+        <rect x={stampX + 4} y={STAMP.y + 4} width={stampW - 8} height={STAMP.h - 8} rx="2" fill="none" strokeWidth="1" />
+        <text x={PLAZA.x} y={STAMP.y + 21} fontSize="15.5" fontWeight="700" textAnchor="middle">
+          {stamp}
+        </text>
+        <rect className="vb-stamp-ink" x={stampX} y={STAMP.y} width={stampW} height={STAMP.h} rx="3" />
+      </g>
+      <g
+        className={`vb-stamp-pill${vote.caught ? ' is-caught' : ''}${fullStamp ? ' is-hidden' : ''}${stampMode === 'dimmed' ? ' is-dimmed' : ''}`}
+        aria-hidden="true"
+      >
+        <rect x={pillX} y={STAMP_PILL.y} width={pillW} height={STAMP_PILL.h} rx={STAMP_PILL.h / 2} strokeWidth="1.4" />
+        <text x={PLAZA.x} y={STAMP_PILL.y + 18} fontSize="15" fontWeight="700" textAnchor="middle">
+          {compactStamp}
+        </text>
+      </g>
+    </>
+  )
   return (
-    <g role="img" aria-label={label}>
-      <title>{label}</title>
-      {ballots.map(([from, to]) => {
-        const v = at(Number(from))
-        const t = at(to)
-        const d = Math.hypot(v.x - PLAZA.x, v.y - PLAZA.y)
-        const px = PLAZA.x + ((v.x - PLAZA.x) / d) * 56
-        const py = PLAZA.y + ((v.y - PLAZA.y) / d) * 40
-        // 지붕 쪽을 겨눠 화살촉이 집 아래 의심 게이지 숫자를 가리지 않게
-        const ty = t.y - 40
-        const e = Math.hypot(t.x - px, ty - py)
-        const ex = t.x - ((t.x - px) / e) * 50
-        const ey = ty - ((ty - py) / e) * 36
-        const cx = (px + ex) / 2 + ((ey - py) / e) * 30
-        const cy = (py + ey) / 2 - ((ex - px) / e) * 30
-        return (
-          <g key={from} className="vb-ballot">
-            <path d={`M${px} ${py - 18} Q${cx} ${cy} ${ex} ${ey}`} fill="none" stroke="#7a2416" strokeWidth="2.6" strokeDasharray="7 5" markerEnd="url(#vb-arr)" />
-            <g transform={`translate(${px},${py})`}>
-              <use href="#vb-pawn" />
-              <text y="-5.5" fontSize="13" fontWeight="700" textAnchor="middle">
-                {from}
-              </text>
-            </g>
-          </g>
-        )
-      })}
+    <g className="vb-trial" {...(inspect ? {} : { role: 'img', 'aria-label': label })}>
+      {!inspect && <title>{label}</title>}
+      {showArrows && (
+        <g className="vb-trial-arrows" aria-hidden="true">
+          {ballots.map(([from, to]) => {
+            const v = at(Number(from))
+            const t = at(to)
+            const d = Math.hypot(v.x - PLAZA.x, v.y - PLAZA.y)
+            const px = PLAZA.x + ((v.x - PLAZA.x) / d) * 56
+            const py = PLAZA.y + ((v.y - PLAZA.y) / d) * 40
+            // 지붕 쪽을 겨눠 화살촉이 집 아래 의심 게이지 숫자를 가리지 않게
+            const ty = t.y - 40
+            const e = Math.hypot(t.x - px, ty - py)
+            const ex = t.x - ((t.x - px) / e) * 50
+            const ey = ty - ((ty - py) / e) * 36
+            const cx = (px + ex) / 2 + ((ey - py) / e) * 30
+            const cy = (py + ey) / 2 - ((ex - px) / e) * 30
+            return (
+              <g key={from} className="vb-ballot">
+                <path d={`M${px} ${py - 21} Q${cx} ${cy} ${ex} ${ey}`} fill="none" stroke="#7a2416" strokeWidth="2.6" strokeDasharray="7 5" markerEnd="url(#vb-arr)" />
+                <g transform={`translate(${px},${py})`}>
+                  <use href="#vb-pawn" />
+                  <text y="-5.2" fontSize="15" fontWeight="700" textAnchor="middle">
+                    {from}
+                  </text>
+                </g>
+              </g>
+            )
+          })}
+        </g>
+      )}
       {Object.entries(votes).map(([city, n]) => {
         const t = at(Number(city))
         return (
-          <g key={city} transform={`translate(${t.x + (t.x > PLAZA.x ? 68 : -108)},${t.y - 14})`} fontSize="14" fontWeight="700">
-            <rect width="40" height="22" rx="3" fill="#7a2416" />
-            <text x="20" y="15.5" textAnchor="middle" className="vb-light">
+          <g
+            key={city}
+            className={inspect ? 'vb-trial-tag is-interactive' : 'vb-trial-tag'}
+            transform={`translate(${t.x + (t.x > PLAZA.x ? 68 : -110)},${t.y - 20})`}
+            fontSize="15"
+            fontWeight="700"
+            onMouseEnter={inspect?.onEnter}
+            onMouseLeave={inspect?.onLeave}
+            aria-hidden={inspect ? true : undefined}
+          >
+            <rect width="42" height="24" rx="3" fill="#7a2416" />
+            <text x="21" y="17" textAnchor="middle" className="vb-light">
               {n}표
             </text>
           </g>
         )
       })}
-      {verdict && (
-        <g className={vote.caught ? 'vb-stamp is-caught' : 'vb-stamp'}>
-          <rect x={stampX} y={STAMP.y} width={stampW} height={STAMP.h} rx="3" strokeWidth="2.5" />
-          <rect x={stampX + 4} y={STAMP.y + 4} width={stampW - 8} height={STAMP.h - 8} rx="2" fill="none" strokeWidth="1" />
-          <text x={PLAZA.x} y={STAMP.y + 21} fontSize="15.5" fontWeight="700" textAnchor="middle">
-            {stamp}
-          </text>
-          <rect className="vb-stamp-ink" x={stampX} y={STAMP.y} width={stampW} height={STAMP.h} rx="3" aria-hidden />
-        </g>
-      )}
+      <g
+        {...(inspect
+          ? {
+              className: 'vb-trial-trigger',
+              role: 'img',
+              tabIndex: 0,
+              'aria-label': label,
+              onMouseEnter: inspect.onEnter,
+              onMouseLeave: inspect.onLeave,
+              onFocus: inspect.onFocus,
+              onBlur: inspect.onBlur,
+            }
+          : {})}
+      >
+        {inspect && <title>{label}</title>}
+        {inspect && <ellipse className="vb-trial-plaza-hit" cx={PLAZA.x} cy={PLAZA.y} rx="72" ry="50" />}
+        {stampNode}
+      </g>
     </g>
   )
 }
 
 // 밤에 오솔길을 따라 각 집으로 가는 말: 내 쪽지(큰 쪽지)와 다른 집의 주장(작은 쪽지).
-function Talk({ result, player }: { result: TurnResult; player: number }) {
-  const notes = talkNotes(player, result).sort((a, b) => Number(a.from === player) - Number(b.from === player)) // 내 쪽지를 맨 위에
+function Talk({
+  result,
+  player,
+  connection,
+}: {
+  result: TurnResult
+  player: number
+  connection: GameState['config']['connection']
+}) {
+  const notes = talkNotes(player, result, connection).sort((a, b) => Number(a.from === player) - Number(b.from === player)) // 내 쪽지를 맨 위에
   return (
     <g aria-hidden>
       {notes.map((n, i) => (
@@ -735,32 +906,41 @@ function NoteCard({
   )
 }
 
-const SIGNS = ['1 불빛부터 봐요', '2 집마다 쪽지 골라요', '3 쪽지 비교엔 같은 쪽지']
+// 표지판 한 장에 두 줄
+const SIGNS: readonly (readonly [string, string])[] = [
+  ['1 집 창문의', '불빛부터 봐요'],
+  ['2 각 집마다 보낼', '쪽지를 골라요'],
+  ['3 쪽지를 비교하는 집엔', '같은 쪽지를 보내요'],
+]
+const RING_PICK_SIGN: readonly [string, string] = ['2 양옆 두 집에 보낼', '쪽지를 골라요']
+const RING_SHARE_SIGN: readonly [string, string] = ['3 비교하는 두 집에', '쪽지가 둘 다 가는지 봐요']
+const NEUTRAL_SHARE_SIGN: readonly [string, string] = ['3 다르게 말하면 비교에서', '모순이 드러나요']
 
-// 첫날 안내 표지판 (왼쪽 나무 기둥).
-function Signs() {
+// 첫날 안내 표지판 (왼쪽 나무 기둥). 1일째 왼쪽 위 집의 관측 꼬리표(y 291까지)와 아래 집 번호 배지(y 423부터) 사이에 놓는다.
+function Signs({ neutralShareSign = false, ring = false }: { neutralShareSign?: boolean; ring?: boolean }) {
+  const thirdSign = neutralShareSign ? NEUTRAL_SHARE_SIGN : ring ? RING_SHARE_SIGN : SIGNS[2]
+  const signs = [SIGNS[0], ring ? RING_PICK_SIGN : SIGNS[1], thirdSign]
+  const ariaLabel = `첫날 안내: ${signs.map(([a, b]) => `${a} ${b}`).join(', ')}`
   return (
-    <g
-      fontSize="14"
-      fontWeight="700"
-      role="img"
-      aria-label="첫날 안내: 1 창문 불빛부터 봐요, 2 집마다 쪽지를 골라요, 3 오늘 밤 쪽지 비교로 이어진 두 집에는 같은 쪽지를 보내요"
-    >
-      <rect x="80" y="302" width="9" height="112" fill="#5a3d22" filter="url(#vb-rough)" />
-      <text x="16" y="298" className="vb-sign-title">
+    <g fontSize="14" fontWeight="700" role="img" aria-label={ariaLabel}>
+      <rect x="74" y="298" width="9" height="122" fill="#5a3d22" filter="url(#vb-rough)" />
+      <text x="12" y="294" className="vb-sign-title">
         첫날 안내
       </text>
-      {SIGNS.map((t, i) => (
-        <g key={t} className="vb-sign" style={{ animationDelay: `${80 + i * 80}ms` }}>
+      {signs.map(([first, second], i) => (
+        <g key={first} className="vb-sign" style={{ animationDelay: `${80 + i * 80}ms` }}>
           <path
-            d={`M8 ${308 + i * 33} H174 L184 ${322 + i * 33} L174 ${336 + i * 33} H8 Z`}
+            d={`M8 ${303 + i * 39} H166 L176 ${320.5 + i * 39} L166 ${338 + i * 39} H8 Z`}
             fill="#c99a5b"
             stroke="#4a3119"
             strokeWidth="2"
             filter="url(#vb-rough)"
           />
-          <text x="14" y={327 + i * 33}>
-            {t}
+          <text x="13" y={317 + i * 39}>
+            {first}
+          </text>
+          <text x="13" y={333 + i * 39}>
+            {second}
           </text>
         </g>
       ))}
@@ -893,6 +1073,9 @@ export function VillageBoard({
   swayed = [],
   highlight = null,
   hideSigns = false,
+  neutralShareSign = false,
+  suspicionMode = false,
+  zoomed = false,
   onCardOpen,
   boardRef,
 }: {
@@ -904,6 +1087,9 @@ export function VillageBoard({
   swayed?: number[] // 내 쪽지가 결정을 뒤집은 시민 (citizenScales)
   highlight?: TutorialHighlight | null // 튜토리얼 강조 대상 이름
   hideSigns?: boolean // 튜토리얼에서는 첫날 안내 표지판을 숨긴다
+  neutralShareSign?: boolean // 시나리오 요령과 충돌하지 않게 3번 표지판을 규칙 사실로 바꾼다
+  suspicionMode?: boolean // 터치/좁은 화면 의심선 보기 모드: 집 탭 시 쪽지 카드 대신 의심선을 표시한다
+  zoomed?: boolean // 좁은 화면 크게 보기(680px 가로 스크롤) 상태
   onCardOpen?: (city: number | null) => void
   boardRef?: RefObject<SVGSVGElement | null>
 }) {
@@ -911,6 +1097,10 @@ export function VillageBoard({
   const [prevHighlight, setPrevHighlight] = useState(highlight)
   const [hovered, setHovered] = useState<number | null>(null)
   const [focused, setFocused] = useState<number | null>(null)
+  const [pinned, setPinned] = useState<number | null>(null)
+  const [prevSuspicionMode, setPrevSuspicionMode] = useState(suspicionMode)
+  const [trialHovered, setTrialHovered] = useState(false)
+  const [trialFocused, setTrialFocused] = useState(false)
   const night = result && stage && stage.phase !== 'day' ? { ...stage, result } : null
   const inspectScope = `${state.game_id}-${Boolean(night)}-${result?.turn ?? 0}`
   const [prevInspectScope, setPrevInspectScope] = useState(inspectScope)
@@ -919,11 +1109,22 @@ export function VillageBoard({
     // 쪽지 비교(share) 안내로 넘어가면 중앙 점선을 가리지 않게 카드를 접는다.
     if (highlight === 'share') setOpen(null)
   }
+  if (prevSuspicionMode !== suspicionMode) {
+    setPrevSuspicionMode(suspicionMode)
+    if (suspicionMode) {
+      setOpen(null)
+    } else {
+      setPinned(null)
+    }
+  }
   if (prevInspectScope !== inspectScope) {
     setPrevInspectScope(inspectScope)
     setOpen(null)
     setHovered(null)
     setFocused(null)
+    setPinned(null)
+    setTrialHovered(false)
+    setTrialFocused(false)
   }
   const svg = useRef<SVGSVGElement>(null)
   const assignSvg = (node: SVGSVGElement | null) => {
@@ -932,11 +1133,20 @@ export function VillageBoard({
   }
   const last = useRef<number | null>(null)
   const cardFocused = useRef(false)
-  // 쪽지가 열리면 첫 선택 버튼으로, 닫힐 때는 포커스가 카드 안에 있을 때만 그 집으로 되돌린다.
+  // 쪽지가 열리면 첫 선택 버튼으로 포커스를 옮기고, 좁은 화면 가로 스크롤 보드에서는 카드가 가운데 보이게 맞춘다.
   useEffect(() => {
     if (open != null) {
       last.current = open
-      svg.current?.querySelector<SVGElement>('.vb-opt')?.focus()
+      const frame = svg.current?.parentElement
+      const hScroll = Boolean(frame && frame.scrollWidth > frame.clientWidth)
+      svg.current?.querySelector<SVGElement>('.vb-opt')?.focus(hScroll ? { preventScroll: true } : undefined)
+      const card = svg.current?.querySelector<SVGGElement>('.vb-card')
+      if (card && frame && hScroll) {
+        const cardRect = card.getBoundingClientRect()
+        const frameRect = frame.getBoundingClientRect()
+        const targetLeft = frame.scrollLeft + (cardRect.left - frameRect.left) - (frameRect.width - cardRect.width) / 2
+        frame.scrollTo({ left: Math.max(0, targetLeft), behavior: 'auto' })
+      }
     } else if (last.current != null) {
       if (cardFocused.current) {
         svg.current?.querySelector<SVGElement>(`.vb-house[data-city="${last.current}"]`)?.focus()
@@ -945,11 +1155,11 @@ export function VillageBoard({
       last.current = null
     }
   }, [open])
-  // 선택창과 집·튜토리얼 말풍선·오늘 밤 저울 바깥을 누르면(터치 포함) 접는다. 집 클릭은 기존 토글이 처리한다.
+  // 선택창과 집·튜토리얼 말풍선·오늘 밤 저울·보드 도구 바깥을 누르면(터치 포함) 접는다. 집 클릭은 기존 토글이 처리한다.
   useEffect(() => {
     if (open == null) return
     const close = (e: MouseEvent) => {
-      if (!(e.target as Element).closest('.vb-card, .vb-house, .tut-box, .vl-tonight')) setOpen(null)
+      if (!(e.target as Element).closest('.vb-card, .vb-house, .tut-box, .vl-tonight, .gm-board-tools')) setOpen(null)
     }
     document.addEventListener('click', close)
     return () => document.removeEventListener('click', close)
@@ -959,15 +1169,37 @@ export function VillageBoard({
   const houses = night
     ? stagedHouses(state, night.prev, night.result, night.phase, night.decided)
     : villageHouses(state, result)
-  const pairs = (night ? night.result.sharing.map((s) => s.pair) : result ? result.next_share_pairs : state.next_share_pairs) ?? []
+  const showTurnSharing = Boolean(!picker && result)
+  const pairs = (showTurnSharing ? result!.sharing.map((s) => s.pair) : result ? result.next_share_pairs : state.next_share_pairs) ?? []
   const clashes = picker ? clashingPairs(pairs, picker.claims) : []
-  // 연출 중 모순이 들킨 쌍 (내가 두 집에 다른 말을 했다)
+  // 연출 중(의심 단계 이후)과 결과·지난 턴 보기에서 모순이 들킨 쌍 (내가 두 집에 다른 말을 했다)
   const caught =
-    night && at('suspicion')
-      ? night.result.sharing.filter((s) => s.contradictions.some((c) => c.city === state.player_city)).map((s) => s.pair)
+    showTurnSharing && at('suspicion')
+      ? result!.sharing.filter((s) => s.contradictions.some((c) => c.city === state.player_city)).map((s) => s.pair)
       : []
-  const red = (a: number, b: number) => [...clashes, ...caught].some(([x, y]) => x === a && y === b)
+  const redPairs = [...clashes, ...caught]
+  const red = (a: number, b: number) => redPairs.some(([x, y]) => x === a && y === b)
+  const sortedPairs = [...pairs].sort((p, q) => Number(red(p[0], p[1])) - Number(red(q[0], q[1])))
   const pairLabel = pairs.map(([a, b]) => `${a}번 집과 ${b}번 집${red(a, b) ? '(모순)' : ''}`).join(', ')
+  const pastSharing = showTurnSharing && !night
+  const badgeText = shareBadgeLabel(
+    pairs.length,
+    redPairs.length,
+    state.config.share_mode,
+    state.config.citizen_type,
+    pastSharing,
+  )
+  const isAllShare = state.config.share_mode === 'all' && pairs.length > 1
+  const shareTag =
+    badgeText && pairs.length === 1
+      ? { pos: pairMid(state.player_city, pairs[0][0], pairs[0][1]), label: badgeText, w: 164 }
+      : badgeText && pairs.length > 1
+        ? {
+            pos: [PLAZA.x, PLAZA.y - 22] as const,
+            label: badgeText,
+            w: redPairs.length > 0 ? (state.config.citizen_type === 'ai' ? 216 : 304) : 164,
+          }
+        : null
   const preview = (h: House, claim?: Claim) =>
     picker?.ruled && claim ? suspicionPreview(h, claim, pairs, picker.claims) : null
   const changed = picker && result ? changedHouses(result) : {}
@@ -980,10 +1212,59 @@ export function VillageBoard({
         houses.find((h) => h.slot === 4 && h.reachable) ??
         null)
       : null
+  const pointerCity = pointerTarget?.city ?? null
+  // 좁은 화면 크게 보기(가로 스크롤) 전환 시 열린 카드·튜토리얼 가리킴 집·보드 가운데 순으로 맞춘다.
+  useEffect(() => {
+    const frame = svg.current?.parentElement
+    if (!frame) return
+    if (!zoomed) {
+      frame.scrollTo({ left: 0, behavior: 'auto' })
+      return
+    }
+    if (frame.scrollWidth <= frame.clientWidth) return
+    const focusEl =
+      svg.current?.querySelector<SVGGElement>('.vb-card') ??
+      (pointerCity != null ? svg.current?.querySelector<SVGGElement>(`.vb-house[data-city="${pointerCity}"]`) : null)
+    if (focusEl) {
+      const rect = focusEl.getBoundingClientRect()
+      const frameRect = frame.getBoundingClientRect()
+      const targetLeft = frame.scrollLeft + (rect.left - frameRect.left) - (frameRect.width - rect.width) / 2
+      frame.scrollTo({ left: Math.max(0, targetLeft), behavior: 'auto' })
+    } else {
+      frame.scrollTo({ left: Math.round((frame.scrollWidth - frame.clientWidth) / 2), behavior: 'auto' })
+    }
+  }, [zoomed, state.game_id, pointerCity])
   const openCity = opened?.city ?? null
-  const inspected = hovered ?? focused
+  const canInspectTrial = !night && !highlight && !opened
+  const [prevCanInspectTrial, setPrevCanInspectTrial] = useState(canInspectTrial)
+  if (prevCanInspectTrial !== canInspectTrial) {
+    setPrevCanInspectTrial(canInspectTrial)
+    if (!canInspectTrial) {
+      setTrialHovered(false)
+      setTrialFocused(false)
+    }
+  }
+  // 의심선 보기 모드가 켜졌을 때 선택된 집이 없으면 의심도가 있는 첫 시민 집을 바로 보여 준다.
+  const defaultPinned =
+    suspicionMode && !night
+      ? (houses
+          .filter((h) => h.role === 'citizen' && h.suspicions && Object.values(h.suspicions).some((v) => v > 0))
+          .sort(
+            (a, b) =>
+              Math.max(0, ...Object.values(b.suspicions ?? {})) - Math.max(0, ...Object.values(a.suspicions ?? {})) ||
+              a.city - b.city,
+          )[0]?.city ?? null)
+      : null
+  const inspected = suspicionMode ? (pinned ?? defaultPinned) : (hovered ?? focused)
   const activeSuspicionLinks =
-    !night && !highlight && !opened && inspected != null ? suspicionLinks(houses, inspected) : []
+    !night && (!highlight || suspicionMode) && !opened && inspected != null ? suspicionLinks(houses, inspected) : []
+  const currentStampMode = trialStampMode({
+    isNight: Boolean(night),
+    trialInspect: trialHovered || trialFocused,
+    hasSuspicionLines: activeSuspicionLinks.length > 0,
+    hasHighlight: Boolean(highlight),
+    hasOpenCard: Boolean(opened),
+  })
   useEffect(() => {
     onCardOpen?.(openCity)
   }, [openCity, onCardOpen])
@@ -998,8 +1279,8 @@ export function VillageBoard({
       onKeyDown={(e) => e.key === 'Escape' && setOpen(null)}
     >
       <Defs />
-      <Ground />
-      <Calendar turn={turn} over={!night && (result?.game_over ?? false)} />
+      <Ground ring={state.config.connection === 'ring' || state.config.share_mode === 'all'} />
+      <Calendar turn={turn} over={!night && (result?.game_over ?? false)} total={gameTurns(state.config)} />
       <BoardLegend />
       <Sky danger={state.truth === 'danger'} highlighted={highlight === 'sky'} />
       {night && <rect className="vb-night" width="900" height="598" />}
@@ -1013,23 +1294,19 @@ export function VillageBoard({
         </g>
       )}
       {pairs.length > 0 && (
-        <g className={highlight === 'share' ? 'vb-share vb-tut-hl' : 'vb-share'} role="img" aria-label={`오늘 밤 쪽지 비교: ${pairLabel}`}>
-          <title>{`오늘 밤 쪽지 비교: ${pairLabel}`}</title>
-          {pairs.map(([a, b]) => {
-            const d = sharePath(state.player_city, a, b)
-            const [mx, my] = pairMid(state.player_city, a, b)
+        <g
+          className={`vb-share${isAllShare ? ' is-all' : ''}${highlight === 'share' ? ' vb-tut-hl' : ''}`}
+          role="img"
+          aria-label={`${badgeText}: ${pairLabel}`}
+        >
+          <title>{`${badgeText}: ${pairLabel}`}</title>
+          {sortedPairs.map(([a, b]) => {
+            const d = isAllShare ? allSharePath(state.player_city, a, b) : sharePath(state.player_city, a, b)
             return (
               <g key={`${a}-${b}`} className={red(a, b) ? 'is-clash' : undefined}>
                 <path d={d} className="vb-share-glow" />
-                <path d={d} fill="none" stroke="#3b2a1a" strokeWidth="9" strokeLinecap="round" opacity=".35" />
-                <path d={d} className="vb-share-line" fill="none" stroke="#ffd35a" strokeWidth="5" strokeDasharray="11 9" strokeLinecap="round" />
-                {/* 점선 이름표: 이 두 집은 오늘 밤 내가 준 쪽지를 서로 비교한다 */}
-                <g className="vb-share-tag" aria-hidden>
-                  <rect x={mx - 82} y={my - 80} width="164" height="25" rx="12.5" strokeWidth="1.5" />
-                  <text x={mx} y={my - 62.5} fontSize="14.5" fontWeight="700" textAnchor="middle">
-                    오늘 밤 쪽지 비교
-                  </text>
-                </g>
+                <path d={d} className="vb-share-back" />
+                <path d={d} className="vb-share-line" />
               </g>
             )
           })}
@@ -1038,7 +1315,9 @@ export function VillageBoard({
       <text x={PLAZA.x} y={PLAZA.y + 5} fontSize="15" fontWeight="700" textAnchor="middle" className="vb-plaza-label" aria-hidden>
         광장
       </text>
-      {picker && turn === 0 && !hideSigns && <Signs />}
+      {picker && turn === 0 && !hideSigns && (
+        <Signs neutralShareSign={neutralShareSign} ring={state.config.connection === 'ring'} />
+      )}
       {houses.map((h) => {
         const inFlags = night?.phase === 'flags' && h.order > 0
         const decided = !night || reached(night.phase, 'suspicion') || (inFlags && h.order <= night.decided)
@@ -1051,6 +1330,7 @@ export function VillageBoard({
             key={h.city}
             h={h}
             playerCity={state.player_city}
+            isNight={Boolean(night)}
             voteBar={
               inFlags && h.order <= night.decided && scale
                 ? { scale, me: state.player_city, animate: activeDeciding }
@@ -1073,35 +1353,83 @@ export function VillageBoard({
                 : undefined
             }
             pick={
-              picker && h.reachable
+              suspicionMode && !night && hasSuspicion
                 ? {
-                    claim: picker.claims[h.city],
-                    open: open === h.city,
-                    preview: preview(h, picker.claims[h.city]),
-                    changed: changed[h.city],
-                    onOpen: () => setOpen(open === h.city ? null : h.city),
+                    mode: 'suspicion',
+                    claim: picker?.claims[h.city],
+                    open: inspected === h.city,
+                    preview: null,
+                    onOpen: () => {
+                      setOpen(null)
+                      setPinned(h.city)
+                    },
                   }
-                : undefined
+                : picker && h.reachable
+                  ? {
+                      mode: 'note',
+                      claim: picker.claims[h.city],
+                      open: open === h.city,
+                      preview: preview(h, picker.claims[h.city]),
+                      changed: changed[h.city],
+                      onOpen: () => setOpen(open === h.city ? null : h.city),
+                    }
+                  : undefined
             }
           />
         )
       })}
-      {activeSuspicionLinks.length > 0 && <SuspicionLines links={activeSuspicionLinks} />}
       {pointerTarget && <HousePointer target={pointerTarget} />}
-      {night && at('notes') && <Talk result={night.result} player={state.player_city} />}
-      {caught.map(([a, b]) => {
-        const [mx, my] = pairMid(state.player_city, a, b)
-        const knot = contradictionKnotCopy(state.config.citizen_type, 'caught', a, b)
-        return <ContradictionKnot key={`${a}-${b}`} x={mx} y={my} label={knot.label} text={knot.text} />
-      })}
-      {result?.vote && at('trial') && (
-        <Trial vote={result.vote} houses={houses} shown={night?.ballots} verdict={at('verdict')} />
+      {night && at('notes') && (
+        <Talk result={night.result} player={state.player_city} connection={state.config.connection} />
       )}
-      {clashes.map(([a, b]) => {
-        const [mx, my] = pairMid(state.player_city, a, b)
-        const knot = contradictionKnotCopy(state.config.citizen_type, 'clashes', a, b)
-        return <ContradictionKnot key={`${a}-${b}`} x={mx} y={my} label={knot.label} text={knot.text} title />
-      })}
+      {pairs.length === 1 &&
+        caught.map(([a, b]) => {
+          const [mx, my] = pairMid(state.player_city, a, b)
+          const knot = contradictionKnotCopy(state.config.citizen_type, 'caught', a, b)
+          return <ContradictionKnot key={`${a}-${b}`} x={mx} y={my} label={knot.label} text={knot.text} />
+        })}
+      {result?.vote && at('trial') && (
+        <Trial
+          vote={result.vote}
+          houses={houses}
+          shown={night?.ballots}
+          verdict={at('verdict')}
+          showArrows={currentStampMode === 'full'}
+          stampMode={currentStampMode}
+          inspect={
+            canInspectTrial
+              ? {
+                  onEnter: () => setTrialHovered(true),
+                  onLeave: () => setTrialHovered(false),
+                  onFocus: (e) => {
+                    if (e.currentTarget.matches(':focus-visible')) setTrialFocused(true)
+                  },
+                  onBlur: () => setTrialFocused(false),
+                }
+              : undefined
+          }
+        />
+      )}
+      {activeSuspicionLinks.length > 0 && <SuspicionLines links={activeSuspicionLinks} />}
+      {shareTag && (
+        <g
+          className={`vb-share-tag-layer${redPairs.length > 0 ? ' is-clash' : ''}${highlight === 'share' ? ' vb-tut-hl' : ''}`}
+          aria-hidden="true"
+        >
+          <g className="vb-share-tag">
+            <rect x={shareTag.pos[0] - shareTag.w / 2} y={shareTag.pos[1] - 80} width={shareTag.w} height="25" rx="12.5" strokeWidth="1.5" />
+            <text x={shareTag.pos[0]} y={shareTag.pos[1] - 62.5} fontSize="14.5" fontWeight="700" textAnchor="middle">
+              {shareTag.label}
+            </text>
+          </g>
+        </g>
+      )}
+      {pairs.length === 1 &&
+        clashes.map(([a, b]) => {
+          const [mx, my] = pairMid(state.player_city, a, b)
+          const knot = contradictionKnotCopy(state.config.citizen_type, 'clashes', a, b)
+          return <ContradictionKnot key={`${a}-${b}`} x={mx} y={my} label={knot.label} text={knot.text} title />
+        })}
       {opened && picker && (
         <NoteCard
           key={opened.city}

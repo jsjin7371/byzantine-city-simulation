@@ -12,6 +12,8 @@ import {
 } from '../gameApi'
 import type { CitizenType, Claim, Difficulty, GameState, TurnResult } from '../gameApi'
 import { GameStart } from '../game/GameStart'
+import { ScenarioBriefing, ScenarioResult, TheoryLab } from '../game/TheoryLab'
+import type { Scenario } from '../game/TheoryLab'
 import { Tutorial } from '../game/Tutorial'
 import { VillageBoard } from '../game/VillageBoard'
 import { VillageLog } from '../game/VillageLog'
@@ -21,7 +23,13 @@ import {
   TUTORIAL_STEPS,
   citizenScales,
   fooledDots,
+  nightStepMs,
   nightSteps,
+  plainAiReason,
+  saveCompletedScenario,
+  scenarioGoalMet,
+  scenarioGoalSteps,
+  stubbornAllyStatus,
   tonightVotes,
   tutorialStep,
   villageHouses,
@@ -71,7 +79,7 @@ function TurnReport({ result }: { result: TurnResult }) {
               ) : (
                 <p className="gm-muted">의심도 없음 (다수결 주민)</p>
               )}
-              {c.reason && <p className="gm-reason">{c.reason}</p>}
+              {c.reason && <p className="gm-reason">{plainAiReason(c.reason)}</p>}
             </article>
           ))}
       </div>
@@ -142,6 +150,8 @@ function scrollIntoView(el: HTMLElement | null) {
 export function GamePage() {
   const [difficulty, setDifficulty] = useState<Difficulty>('normal')
   const [citizenType, setCitizenType] = useState<CitizenType>('wary')
+  const [screen, setScreen] = useState<'start' | 'lab' | 'briefing'>('start')
+  const [scenario, setScenario] = useState<Scenario | null>(null)
   const [state, setState] = useState<GameState | null>(null)
   const [claims, setClaims] = useState<Record<string, Claim>>({})
   const [history, setHistory] = useState<TurnResult[]>([])
@@ -153,19 +163,23 @@ export function GamePage() {
   const [tutorialCursor, setTutorialCursor] = useState(0)
   const [openCity, setOpenCity] = useState<number | null>(null)
   const [scaleOpen, setScaleOpen] = useState(false)
+  const [mobGoalOpen, setMobGoalOpen] = useState(false)
+  const [suspicionMode, setSuspicionMode] = useState(false)
+  const [boardZoom, setBoardZoom] = useState(false)
   const resultRef = useRef<HTMLDivElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const boardRef = useRef<SVGSVGElement>(null)
   const submitRef = useRef<HTMLButtonElement>(null)
   const scaleBtnRef = useRef<HTMLButtonElement>(null)
-  const inGame = state !== null
-  const prevInGame = useRef(inGame)
+  const view = state !== null ? 'play' : screen
+  const prevView = useRef(view)
   useEffect(() => {
-    if (prevInGame.current !== inGame) {
-      prevInGame.current = inGame
+    if (prevView.current !== view) {
+      prevView.current = view
+      window.scrollTo(0, 0)
       headingRef.current?.focus({ preventScroll: true })
     }
-  }, [inGame])
+  }, [view])
 
   const result = history.at(-1) ?? null
   const withVotes = state?.config.citizen_type !== 'ai'
@@ -174,9 +188,9 @@ export function GamePage() {
   useEffect(() => {
     if (step == null) return
     const next = steps[step + 1]?.phase === 'day' ? null : step + 1
-    const timer = setTimeout(() => setStep(next), steps[step].ms)
+    const timer = setTimeout(() => setStep(next), nightStepMs(steps[step], tutorial, result?.turn))
     return () => clearTimeout(timer)
-  }, [step, steps])
+  }, [step, steps, tutorial, result])
   useEffect(() => {
     if (step == null) return
     const skip = (e: KeyboardEvent) => e.key === 'Escape' && setStep(null)
@@ -196,33 +210,56 @@ export function GamePage() {
     }
   }
 
+  const resetPlay = () => {
+    setState(null)
+    setTutorial(false)
+    setTutorialCursor(0)
+    setOpenCity(null)
+    setScaleOpen(false)
+    setMobGoalOpen(false)
+    setSuspicionMode(false)
+    setBoardZoom(false)
+    setHistory([])
+    setViewed(0)
+    setStep(null)
+    setClaims({})
+    setError('')
+  }
+
   const start = (isTutorial = false) =>
     run(async () => {
-      setState(null) // 실패해도 이전 게임을 이어서 진행하지 않게 (God은 새 요청 때 이전 게임을 버린다)
+      resetPlay() // 실패해도 이전 게임을 이어서 진행하지 않게 (God은 새 요청 때 이전 게임을 버린다)
+      setScenario(null)
       const game = isTutorial
         ? await createGame('easy', 'wary', undefined, TUTORIAL_SEED)
         : await createGame(difficulty, citizenType)
       setState(game)
       setTutorial(isTutorial)
-      setTutorialCursor(0)
-      setOpenCity(null)
-      setScaleOpen(false)
-      setHistory([])
-      setViewed(0)
-      setStep(null)
       setClaims(defaultClaims(game))
     }, '게임을 시작하지 못했어요.')
+
+  const openBriefing = (selected: Scenario) => {
+    setScenario(selected)
+    setError('')
+    setScreen('briefing')
+  }
+
+  const startScenario = () => {
+    if (!scenario) return
+    void run(async () => {
+      resetPlay()
+      const game = await createGame('normal', 'wary', undefined, scenario.seed, scenario.config)
+      setState(game)
+      setClaims(defaultClaims(game, true))
+    }, '시나리오를 시작하지 못했어요.')
+  }
 
   const submit = () =>
     run(async () => {
       if (!state) return
       const turn = await playTurn(state.game_id, state.turn + 1, claims)
-      setHistory([...history, turn])
-      setViewed(0)
-      setOpenCity(null)
-      // 움직임 줄이기 설정이면 연출 없이 바로 최종 상태
-      setStep(matchMedia('(prefers-reduced-motion: reduce)').matches ? null : 0)
-      setState({
+      const nextHistory = [...history, turn]
+      const nextState = {
         ...state,
         turn: turn.turn,
         game_over: turn.game_over,
@@ -230,22 +267,30 @@ export function GamePage() {
         end_reason: turn.end_reason,
         next_hints: turn.next_hints,
         next_share_pairs: turn.next_share_pairs,
-      })
+      }
+      if (scenario && turn.game_over && scenarioGoalMet(nextState, scenario.id, nextHistory)) {
+        saveCompletedScenario(scenario.id)
+      }
+      setHistory(nextHistory)
+      setViewed(0)
+      setOpenCity(null)
+      setSuspicionMode(false)
+      // 움직임 줄이기 설정이면 연출 없이 바로 최종 상태
+      setStep(matchMedia('(prefers-reduced-motion: reduce)').matches ? null : 0)
+      setState(nextState)
       // bot_win_rate는 GET /games/{id}에 있다. 끝났을 때만 한 번 더 조회한다 (실패해도 종료 상태는 위에서 반영됨).
       if (turn.game_over) setState(await getGame(state.game_id))
     }, '다음 밤으로 넘기지 못했어요.')
 
   const exit = () => {
-    setState(null)
-    setTutorial(false)
-    setTutorialCursor(0)
-    setOpenCity(null)
-    setScaleOpen(false)
-    setHistory([])
-    setViewed(0)
-    setStep(null)
-    setClaims({})
-    setError('')
+    resetPlay()
+    setScenario(null)
+    setScreen(scenario ? 'lab' : 'start')
+  }
+
+  const retryScenario = () => {
+    resetPlay()
+    setScreen('briefing')
   }
 
   const dismissTutorial = () => {
@@ -296,6 +341,49 @@ export function GamePage() {
     : 0
   const wrong = citizens.filter((c) => c.correct === false).length
   const fooled = fooledDots(settled ? wrong : 0, citizenCount)
+  const settledHistory = playing ? history.slice(0, -1) : history
+  const goalSteps =
+    scenario && state
+      ? scenarioGoalSteps(scenario.id, playing ? { ...state, outcome: null } : state, settledHistory)
+      : null
+  const allyStatus =
+    scenario?.id === 'stubborn-ally' && state ? stubbornAllyStatus(state, settledHistory) : null
+  const allyCompactLabel = allyStatus
+    ? allyStatus.tone === 'caught'
+      ? '동료 걸림'
+      : allyStatus.label.replace('동료 무사 (지금 의심도 최고 ', '동료 ').replace(')', '')
+    : null
+  const hasAnySuspicion =
+    !playing &&
+    state?.config.citizen_type !== 'majority' &&
+    Boolean(
+      shown?.cities.some(
+        (c) => c.role === 'citizen' && c.suspicion && Object.values(c.suspicion).some((v) => v > 0),
+      ),
+    )
+  const goalStepsNode = goalSteps ? (
+    <span className="gm-goal-steps">
+      {goalSteps.map((s, idx) => (
+        <Fragment key={s.label}>
+          {idx > 0 && (
+            <span className="gm-goal-arrow" aria-hidden="true">
+              →
+            </span>
+          )}
+          <span className={s.done ? 'gm-goal-step is-done' : 'gm-goal-step'}>
+            {s.done && (
+              <span className="gm-goal-check" aria-hidden="true">
+                ✓
+              </span>
+            )}
+            {s.label}
+            {s.done && <span className="sr-only"> 완료</span>}
+          </span>
+        </Fragment>
+      ))}
+    </span>
+  ) : null
+  const activeSuspicionMode = suspicionMode && hasAnySuspicion
   const ruled = state?.config.citizen_type === 'wary' // 7.6 규칙을 따르는 시민만 예상을 보인다
   const tonightScale = useMemo(() => {
     if (openCity == null || !latest || !state) return null
@@ -315,42 +403,85 @@ export function GamePage() {
     <>
       <PencilFilters />
       {!state ? (
-        <GameStart
-          difficulty={difficulty}
-          citizenType={citizenType}
-          busy={busy}
-          error={error}
-          headingRef={headingRef}
-          onDifficulty={setDifficulty}
-          onCitizenType={setCitizenType}
-          onStart={() => start(false)}
-          onTutorial={() => start(true)}
-        />
+        screen === 'briefing' && scenario ? (
+          <ScenarioBriefing
+            scenario={scenario}
+            busy={busy}
+            error={error}
+            headingRef={headingRef}
+            onBack={() => {
+              setScenario(null)
+              setError('')
+              setScreen('lab')
+            }}
+            onStart={startScenario}
+          />
+        ) : screen === 'lab' ? (
+          <TheoryLab
+            headingRef={headingRef}
+            onBack={() => setScreen('start')}
+            onStartScenario={openBriefing}
+          />
+        ) : (
+          <GameStart
+            difficulty={difficulty}
+            citizenType={citizenType}
+            busy={busy}
+            error={error}
+            headingRef={headingRef}
+            onDifficulty={setDifficulty}
+            onCitizenType={setCitizenType}
+            onStart={() => start(false)}
+            onTutorial={() => start(true)}
+            onLab={() => setScreen('lab')}
+          />
+        )
       ) : (
         <div className="gm-workspace gm-play">
           <h1 ref={headingRef} tabIndex={-1} className="sr-only">
-            AI 주민을 속여라
+            {scenario ? `${scenario.title} — AI 주민을 속여라` : 'AI 주민을 속여라'}
           </h1>
           <div className="gm-stage">
             <section className="gm-board-zone" aria-label="마을 보드">
               <header className="gm-hud">
-                <div className="gm-hud-left">
-                  <button type="button" className="gm-exit" onClick={exit} disabled={busy}>
-                    ← 나가기
-                  </button>
-                  {tutorialActive && <span className="gm-tutorial-badge">튜토리얼</span>}
-                  <div className="gm-role">
-                    <span className="gm-me-dot" aria-hidden="true">
-                      나
+                <button type="button" className="gm-exit" onClick={exit} disabled={busy}>
+                  ← 나가기
+                </button>
+                {tutorialActive && <span className="gm-tutorial-badge">튜토리얼</span>}
+                {scenario && (
+                  <>
+                    <span className={goalSteps ? 'gm-goal-badge is-steps' : 'gm-goal-badge'}>
+                      <span className="gm-goal-tag">목표</span> ·{' '}
+                      {goalStepsNode ?? (
+                        <>
+                          {scenario.goal}
+                          {allyStatus && (
+                            <span className={`gm-ally-pill is-${allyStatus.tone}`}>{allyStatus.label}</span>
+                          )}
+                        </>
+                      )}
                     </span>
-                    <span>
-                      나는 {state.player_city}번 집 <span className="gm-role-sub">(마피아)</span>
+                    <span className="gm-scenario-note">
+                      {scenario.title} · {scenario.feature}
                     </span>
-                  </div>
+                  </>
+                )}
+                <div className="gm-role">
+                  <span className="gm-me-dot" aria-hidden="true">
+                    나
+                  </span>
+                  <span>
+                    <span className="gm-desktop-only">나는 </span>
+                    {state.player_city}번
+                    <span className="gm-desktop-only">
+                      {' '}
+                      집 <span className="gm-role-sub">(마피아)</span>
+                    </span>
+                  </span>
                 </div>
                 <div className="gm-hud-right">
                   <div className="gm-progress" role="img" aria-label={fooled.label}>
-                    <span>속은 주민</span>
+                    <span>틀린 주민</span>
                     <span className="gm-dots" aria-hidden="true">
                       {fooled.dots.map((filled, i) => (
                         <Fragment key={i}>
@@ -361,7 +492,52 @@ export function GamePage() {
                     </span>
                   </div>
                 </div>
+                {scenario && (
+                  <button
+                    type="button"
+                    className="gm-goal-toggle"
+                    aria-expanded={mobGoalOpen}
+                    onClick={() => setMobGoalOpen((v) => !v)}
+                  >
+                    <span className="gm-goal-tag">목표</span>
+                    <span>
+                      {scenario.title}
+                      {goalSteps ? ` (${goalSteps.filter((s) => s.done).length}/${goalSteps.length})` : ''}
+                    </span>
+                    {allyCompactLabel && (
+                      <span className={`gm-ally-pill is-${allyStatus!.tone}`}>{allyCompactLabel}</span>
+                    )}
+                    <span className="gm-goal-caret" aria-hidden="true">
+                      {mobGoalOpen ? '접기' : '▾'}
+                    </span>
+                  </button>
+                )}
+                {hasAnySuspicion && (
+                  <button
+                    type="button"
+                    className={activeSuspicionMode ? 'gm-sus-toggle is-on' : 'gm-sus-toggle'}
+                    aria-pressed={activeSuspicionMode}
+                    onClick={() => setSuspicionMode((v) => !v)}
+                  >
+                    {activeSuspicionMode ? '의심선 숨기기' : '의심선 보기'}
+                  </button>
+                )}
               </header>
+              {scenario && mobGoalOpen && (
+                <div className="gm-mob-goal-drawer" role="region" aria-label="시나리오 목표">
+                  <div className="gm-mob-goal-main">
+                    {goalStepsNode ?? <span>{scenario.goal}</span>}
+                  </div>
+                  <p className="gm-mob-goal-feature">
+                    {scenario.title} · {scenario.feature}
+                  </p>
+                </div>
+              )}
+              {activeSuspicionMode && (
+                <p className="gm-sus-hint" role="status">
+                  주민 집을 눌러 의심선을 보세요
+                </p>
+              )}
               {error && (
                 <p role="alert" className="rs-incorrect gm-error">
                   {error}
@@ -376,7 +552,7 @@ export function GamePage() {
                   onExit={exit}
                 />
               )}
-              <div className="gm-board-frame">
+              <div className={boardZoom ? 'gm-board-frame is-zoomed' : 'gm-board-frame'}>
                 <VillageBoard
                   state={state}
                   result={shown}
@@ -385,6 +561,9 @@ export function GamePage() {
                   stage={playing ? { ...steps[step], prev: history.at(-2) ?? null } : undefined}
                   highlight={highlight}
                   hideSigns={tutorialActive}
+                  neutralShareSign={scenario != null && scenario.id !== 'ring-village'}
+                  suspicionMode={activeSuspicionMode}
+                  zoomed={boardZoom}
                   onCardOpen={setOpenCity}
                   boardRef={boardRef}
                   picker={
@@ -394,11 +573,27 @@ export function GamePage() {
                   }
                 />
               </div>
+              <div className="gm-board-tools">
+                <button
+                  type="button"
+                  className={boardZoom ? 'gm-zoom-toggle is-on' : 'gm-zoom-toggle'}
+                  aria-pressed={boardZoom}
+                  onClick={() => setBoardZoom((v) => !v)}
+                >
+                  {boardZoom ? '전체 보기' : '크게 보기'}
+                </button>
+                {boardZoom && (
+                  <span className="gm-board-scroll-hint" aria-hidden="true">
+                    ← 좌우로 밀어 보기 →
+                  </span>
+                )}
+              </div>
             </section>
             <VillageLog
               lines={lines && playing ? visibleLines(lines, steps[step]) : lines}
               day={shown?.turn}
               citizenType={state.config.citizen_type}
+              ring={state.config.connection === 'ring'}
               live={playing}
               tonightScale={tonightScale}
               highlight={highlight === 'log' || highlight === 'scale' || highlight === 'votes' ? highlight : null}
@@ -439,7 +634,7 @@ export function GamePage() {
                 <div className="vl-foot-actions">
                   <Button onClick={scrollToResult}>결과 보기</Button>
                   <Button variant="outline" onClick={exit} disabled={busy}>
-                    새 게임
+                    {scenario ? '실험실로' : '새 게임'}
                   </Button>
                 </div>
               ) : (
@@ -467,18 +662,30 @@ export function GamePage() {
 
           {finished && (
             <div ref={resultRef} className="gm-below">
-              <GameResult state={state} history={history}>
+              {scenario && (
+                <ScenarioResult
+                  scenario={scenario}
+                  state={state}
+                  history={history}
+                  busy={busy}
+                  onRetry={retryScenario}
+                  onLab={exit}
+                />
+              )}
+              <GameResult state={state} history={history} scenarioTopic={scenario?.topic}>
                 {shown && (
                   <details className="gm-details">
                     <summary>{shown.turn}일째 자세한 표</summary>
                     <TurnReport result={shown} />
                   </details>
                 )}
-                <div className="gm-row">
-                  <Button onClick={exit} disabled={busy}>
-                    새 게임
-                  </Button>
-                </div>
+                {!scenario && (
+                  <div className="gm-row">
+                    <Button onClick={exit} disabled={busy}>
+                      새 게임
+                    </Button>
+                  </div>
+                )}
               </GameResult>
             </div>
           )}

@@ -1,6 +1,7 @@
 """게임 세션 API (docs/spec.md 7.9). 턴마다 God을 호출해 결과를 받은 그대로 저장·중계한다."""
 import csv
 import io
+from datetime import datetime
 from threading import Lock
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -16,13 +17,26 @@ router = APIRouter(prefix="/games", tags=["games"])
 
 _create_lock = Lock()  # 실험 확인과 게임 생성을 한 번에 하나만 (실험 API와 같은 이유)
 
-# 봇 승률 (7.2 난이도 표). wary는 experiments/mafia_pilot.csv, majority는 experiments/mafia_compare.csv. ai는 측정값 없음(null).
-# 나머지 설정이 기본값일 때만 적용한다.
+# 봇 승률 (7.2 난이도 표). 근거: experiments/mafia_botwin.py (7턴, 시드 0~9999, --check로 대조). ai는 측정값 없음(null).
+# 나머지 설정이 기본값일 때만 적용한다. 7턴 측정값이라 max_turns도 7인 판만 해당한다.
 BOT_WIN_RATE = {
-    ("wary", 1, 0.48): 0.32, ("wary", 1, 0.4): 0.10, ("wary", 1, 0.3): 0.01,
-    ("majority", 1, 0.48): 0.873, ("majority", 1, 0.4): 0.748, ("majority", 1, 0.3): 0.482,
+    ("wary", 1, 0.48): 0.57, ("wary", 1, 0.4): 0.31, ("wary", 1, 0.3): 0.08,
+    ("majority", 1, 0.48): 0.864, ("majority", 1, 0.4): 0.736, ("majority", 1, 0.3): 0.490,
 }
-_DEFAULTS = {"connection": "all", "memory": "turn", "share_mode": "pairs", "share_pairs": 1}
+_DEFAULTS = {"connection": "all", "memory": "turn", "share_mode": "pairs", "share_pairs": 1, "max_turns": 7}
+
+# max_turns가 config에 저장되기 전 기록의 판 길이는 생성 시각으로 가린다.
+# 7일 단축(5fb3cfd)이 main 자동 배포로 서버에 올라간 시각(Deploy 실행 종료 11:10:46 UTC)이다.
+# 이보다 먼저 만든 판은 15턴이었을 수 있어 길이를 모르는 판(None)으로 둔다.
+SEVEN_DAYS_SINCE = datetime(2026, 11, 26, 11, 11)
+
+
+def with_turns(config: dict, created_at: datetime | None) -> dict:
+    """max_turns가 없는 옛 기록이면 생성 시각으로 채운 config를 돌려준다 (DB 값은 바꾸지 않는다)."""
+    if "max_turns" in config:
+        return config
+    seven = created_at is not None and created_at >= SEVEN_DAYS_SINCE
+    return {**config, "max_turns": 7 if seven else None}
 
 
 def bot_win_rate(config: dict) -> float | None:
@@ -51,8 +65,9 @@ def difficulty_of(config: dict) -> str | None:
 def play_stats(db: Session) -> list[dict]:
     """끝난 판을 시민 종류 × 난이도로 묶어 판 수·승리 수를 센다. 판이 없는 조합도 0판으로 돌려준다."""
     counts = {(c, d): [0, 0] for c in CITIZEN_TYPES for d in DIFFICULTIES}
-    for config, state in db.execute(select(Game.config, Game.state).where(Game.status == Status.FINISHED)):
-        key = (config.get("citizen_type"), difficulty_of(config))
+    rows = db.execute(select(Game.config, Game.state, Game.created_at).where(Game.status == Status.FINISHED))
+    for config, state, created_at in rows:
+        key = (config.get("citizen_type"), difficulty_of(with_turns(config, created_at)))
         if key not in counts:
             continue
         counts[key][0] += 1
@@ -79,7 +94,7 @@ def get_game_or_404(db: Session, game_id: int) -> Game:
 
 
 def to_out(game: Game) -> dict:
-    return {**game.state, "status": game.status, "bot_win_rate": bot_win_rate(game.config)}
+    return {**game.state, "status": game.status, "bot_win_rate": bot_win_rate(with_turns(game.config, game.created_at))}
 
 
 def fail(db: Session, game: Game, e: GodGameError):

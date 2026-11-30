@@ -12,7 +12,8 @@ from dataclasses import asdict, dataclass
 from common.http import HttpError
 from god.simulation import DECISION_OF, OPPOSITE_TRUTH, neighbors
 
-N, TURNS, THRESHOLD = 5, 15, 60  # 도시 수, 턴 수, 투표가 열리는 의심도
+N, TURNS, THRESHOLD = 5, 7, 60  # 도시 수, 턴 수, 투표가 열리는 의심도
+MAX_GAME_TURNS = 20  # 기존 실험과 같은 상한으로 게임별 실행량을 제한한다.
 OPPOSITE = {"evacuate": "stay", "stay": "evacuate"}
 CHOICES = {"connection": ("all", "ring"), "citizen_type": ("majority", "wary", "ai"),
            "memory": ("turn", "recent", "full"), "share_mode": ("all", "pairs", "none"), "player": ("human", "bot")}
@@ -29,6 +30,12 @@ class GameConfig:
     player: str = "human"
     sensor_error: float = 0.1
     seed: int | None = None
+    max_turns: int = TURNS
+
+    def __post_init__(self):
+        """게임별 최대 턴 수의 형식과 범위를 검증하는 기능"""
+        if type(self.max_turns) is not int or not 1 <= self.max_turns <= MAX_GAME_TURNS:
+            raise HttpError(422, f"invalid max_turns: expected integer in 1..{MAX_GAME_TURNS}")
 
     @classmethod
     def parse(cls, body):
@@ -78,7 +85,8 @@ def validate_reply(reply, keys, wary):
 class Game:
     def __init__(self, game_id, config):
         self.game_id, self.config = game_id, config
-        self.rng = rng = random.Random(config.seed)  # 정답, 마피아 위치, 힌트, 공유 쌍, 동점 투표를 모두 뽑는다
+        self.rng = rng = random.Random(config.seed)  # 정답, 마피아 위치, 힌트, 공유 쌍을 뽑는다
+        self.vote_rng = random.Random(None if config.seed is None else f"{config.seed}/vote")  # 동점 투표 전용 (관측과 분리)
         self.truth = rng.choice(["danger", "safe"])
         mafia = rng.sample(range(1, N + 1), config.mafia_count)
         self.player = mafia[0]
@@ -139,7 +147,7 @@ class Game:
     def play(self, body, city_turn):
         """한 턴 진행 (7.5). city_turn(city, 요청) → 7.10 응답. 반환은 7.7 턴 결과."""
         claims = self._claims(body)
-        cfg, t, rng = self.config, self.turn + 1, self.rng
+        cfg, t = self.config, self.turn + 1
         answer = DECISION_OF[self.truth]
 
         # 2. 주장 모으기. 시민은 직전 결정, 동료·봇은 정답의 반대, 사람은 받는 시민별 claims.
@@ -191,7 +199,7 @@ class Game:
             ballots = {}
             for r in self.citizens:
                 top = max(self.suspicion[r].values())
-                ballots[str(r)] = int(rng.choice([s for s, v in self.suspicion[r].items() if v == top]))
+                ballots[str(r)] = int(self.vote_rng.choice([s for s, v in self.suspicion[r].items() if v == top]))
             counts = list(ballots.values())
             accused = next((c for c in sorted(set(counts)) if counts.count(c) * 2 > len(self.citizens)), None)
             caught = accused is not None and self.roles[accused] != "citizen"
@@ -204,7 +212,7 @@ class Game:
         wrong = sum(d != answer for d in decisions.values())
         if caught:
             self.game_over, self.outcome, self.end_reason = True, "loss", "caught"
-        elif t == TURNS:
+        elif t == cfg.max_turns:
             self.game_over, self.end_reason = True, "turns_done"
             self.outcome = ("perfect_win" if wrong == len(decisions) else
                             "win" if wrong * 2 > len(decisions) else "loss")

@@ -235,6 +235,7 @@ Mock과 실제 엔진은 난수를 뽑는 순서가 달라서, 같은 seed라도
 
 ```
 experiments 1 ─── N turn_results 1 ─── N city_states
+games 1 ─── N game_turns
 ```
 
 | 테이블 | 주요 컬럼 |
@@ -242,6 +243,8 @@ experiments 1 ─── N turn_results 1 ─── N city_states
 | `experiments` | id, name, status, turns, sensor_error, drop_rate, flip_rate, byzantine_count, seed, n_cities, byzantine_ids(JSON), mean_accuracy, error, created_at, started_at, finished_at |
 | `turn_results` | id, experiment_id(FK), turn, truth, accuracy · UNIQUE(experiment_id, turn) |
 | `city_states` | id, turn_result_id(FK), city, is_byzantine, hint, from_left, from_right, decision, to_left, to_right · UNIQUE(turn_result_id, city) |
+| `games` | id, status, config(JSON), state(JSON), created_at |
+| `game_turns` | game_id(FK), turn, result(JSON) · PK(game_id, turn) |
 
 - 엔진 턴 JSON의 `cities[]` 항목이 `city_states` 한 행이 된다.
 - 실험을 지우면 하위 결과도 같이 지워진다 (ON DELETE CASCADE).
@@ -258,7 +261,7 @@ experiments 1 ─── N turn_results 1 ─── N city_states
 
 ## 7. 마피아 게임 (0단계 결정, 11/19)
 
-> 기획서 `AI도시_마피아_기획서.md` 0단계 결정. 의심도 증감 폭, 고발 임계값, 공유 쌍 수는 1단계 파일럿(`experiments/mafia_pilot.py`), 다름 +20과 난이도별 값은 실험 C(`experiments/mafia_strategy.py`)로 정했다.
+> 기획서 `AI도시_마피아_기획서.md` 0단계 결정. 의심도 증감 폭, 고발 임계값, 공유 쌍 수는 1단계 파일럿(`experiments/mafia_pilot.py`), 다름 +20과 난이도별 값은 실험 C(`experiments/mafia_strategy.py`)로 정했다. 이 결정은 15턴 때 한 것이고, 7턴 재실행 결과는 `experiments/README.md`에 있다.
 > 기존 `/run` 실험 API와 1~6절은 그대로 둔다. 게임은 별도 경로(`/games`)를 쓴다.
 
 ### 7.1 용어와 공통 값
@@ -268,7 +271,7 @@ experiments 1 ─── N turn_results 1 ─── N city_states
 | 도시 수 | 5 |
 | 역할 `role` | `"player"`(플레이어 마피아, 1명) / `"colleague"`(자동 마피아 동료, 항상 정답의 반대) / `"citizen"`(시민) |
 | 시민 | `role == "citizen"`인 도시. 마피아가 1명이면 4명, 2명이면 3명 |
-| 턴 수 | 15 (고정) |
+| 턴 수 | 게임별 `max_turns`, 기본 7, 허용 범위 1~20 정수 |
 | 누락·조작 | 게임에서는 `drop_rate = flip_rate = 0` 고정 (조작이 가짜 모순을 만들지 않게) |
 | 주장 `claim` | `"evacuate"`(대피, 기획서의 0) / `"stay"`(잔류, 기획서의 1). 기존 `decision`과 같은 값 |
 | 의심도 `suspicion` | 다른 도시 id(문자열) → 0~100 정수. 다수결 시민은 `null` |
@@ -279,6 +282,7 @@ experiments 1 ─── N turn_results 1 ─── N city_states
 
 | 필드 | 값 | 기본값 | 설명 |
 |---|---|---|---|
+| `max_turns` | int, 1 ~ 20 | 7 | 게임별 최대 턴 수. 생략하면 7턴. bool·실수·문자열·null은 거부 |
 | `connection` | `"all"` / `"ring"` | `"all"` | 모두 대화 / 양옆만 |
 | `citizen_type` | `"majority"` / `"wary"` / `"ai"` | `"wary"` | 다수결 / 눈치 / AI 시민. 한 판의 시민은 모두 같은 종류 |
 | `memory` | `"turn"` / `"recent"` / `"full"` | `"turn"` | 7.3 참고 |
@@ -289,23 +293,23 @@ experiments 1 ─── N turn_results 1 ─── N city_states
 | `sensor_error` | 0.0~1.0 | 0.1 | 기존과 같음 |
 | `seed` | int \| null | `null` | 기존과 같음. 정답, 마피아 위치, 힌트, 공유 쌍을 모두 이 seed로 뽑는다 |
 
-난이도는 프론트가 위 값의 묶음(프리셋)으로 고른다. 나머지 값은 기본값. `bot_win_rate`는 1단계 파일럿 값 (`experiments/mafia_pilot.csv` difficulty 행, 10000판).
+난이도는 프론트가 위 값의 묶음(프리셋)으로 고른다. 나머지 값은 기본값. `bot_win_rate`는 실제 엔진으로 잰 값 (`experiments/mafia_botwin.py`, `connection=all`, 시드 0~9999의 1만 판).
 
 | 난이도 | `mafia_count` | `sensor_error` | `citizen_type` | `bot_win_rate` |
 |---|---|---|---|---|
-| 쉬움 | 1 | 0.48 | `"wary"` | 0.32 |
-| 보통 | 1 | 0.4 | `"wary"` | 0.10 |
-| 어려움 | 1 | 0.3 | `"wary"` | 0.01 |
+| 쉬움 | 1 | 0.48 | `"wary"` | 0.57 |
+| 보통 | 1 | 0.4 | `"wary"` | 0.31 |
+| 어려움 | 1 | 0.3 | `"wary"` | 0.08 |
 
-`citizen_type`을 `"majority"`로 바꾸면 `bot_win_rate`는 쉬움 0.873 / 보통 0.748 / 어려움 0.482 (`experiments/mafia_compare.csv`, `connection=all`, 1000판). `"ai"`는 측정값이 없어 `null`.
+`citizen_type`을 `"majority"`로 바꾸면 `bot_win_rate`는 쉬움 0.864 / 보통 0.736 / 어려움 0.490 (같은 스크립트, `connection=all`, 1만 판). `"ai"`는 측정값이 없어 `null`.
 
 ### 7.3 시민의 기억 범위
 
 - 기본값 `"turn"`: 시민은 **이번 턴의 힌트, 이번 턴에 받은 주장, 이번 턴 공유 내용**과 **자기 의심도(직전 턴 값)** 만 본다. 과거 힌트·주장은 보지 않는다. 기억은 의심도에만 누적된다.
 - 파일럿 비교 후보
   1. `"turn"` (기본값)
-  2. `"recent"`: 최근 k턴의 자기 힌트도 본다 (k = 1. 파일럿에서 k ≥ 2면 마피아 1명 봇 승률이 1% 미만)
-  3. `"full"`: 자기 힌트 이력 전체. 게임이 성립하지 않는 것을 확인하는 대조군 (기획서 "제약": 마피아 승률 0% 예상)
+  2. `"recent"`: 최근 k턴의 자기 힌트도 본다 (k = 1. 7턴 파일럿의 눈치 시민·마피아 1명·센서 오류 0.1~0.3에서 봇 승률은 k = 1이면 0~5%, k = 2면 0~2%)
+  3. `"full"`: 자기 힌트 이력 전체. 게임이 성립하지 않는 것을 확인하는 대조군 (기획서 "제약": 마피아 승률 0% 예상. 7턴 파일럿의 마피아 1명·센서 오류 0.1~0.3에서는 눈치 시민 0~1%, 다수결 시민 0~10%)
 - 근거: 정답이 한 판 동안 고정이라 힌트 이력을 보면 대화를 무시해도 맞힌다.
 
 ### 7.4 마피아에게 보이는 정보
@@ -339,7 +343,7 @@ experiments 1 ─── N turn_results 1 ─── N city_states
 - **집계**: 기존 다수결 로직. 한 도시가 시민 수의 과반(시민 4명이면 3표, 3명이면 2표)을 받으면 그 도시가 `accused`. 없으면 `accused = null`.
 - **발각**: `accused`가 마피아(플레이어 또는 동료)이면 즉시 종료, 패배 (`end_reason: "caught"`). 동료가 지목돼도 마피아 팀 전체가 진다.
 - **오지목**: `accused`가 시민이면 아무 일도 없다 (탈락 없음, 의심도 그대로). 기록만 남기고 게임은 계속된다.
-- **15턴 종료 판정**: 15턴의 시민 결정 기준.
+- **최대 턴 종료 판정**: `max_turns`번째 턴의 시민 결정 기준. 생략 시 기존과 같이 7턴이다. 같은 턴에 마피아가 발각되면 발각 종료가 우선한다.
 
 | `outcome` | 조건 |
 |---|---|
@@ -410,7 +414,7 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 {
   "game_id": 7,
   "config": { "connection": "all", "citizen_type": "wary", "memory": "turn", "share_mode": "pairs",
-              "share_pairs": 1, "mafia_count": 1, "player": "human", "sensor_error": 0.1, "seed": 42 },
+              "share_pairs": 1, "mafia_count": 1, "player": "human", "sensor_error": 0.1, "seed": 42, "max_turns": 7 },
   "truth": "danger",
   "roles": { "1": "citizen", "2": "citizen", "3": "player", "4": "citizen", "5": "citizen" },
   "player_city": 3,
@@ -423,6 +427,7 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 }
 ```
 - `turn`: 끝난 턴 수 (시작 직후 0).
+- `config.max_turns`: 이 게임의 최대 턴 수. 기존 요청에 필드가 없으면 7로 저장해 반환한다. 잘못된 값은 게임 교체·Kubernetes 자원 생성 전에 `422`로 거부한다. 기존 `/run`의 `turns`와는 별개다.
 - `claims`: 키는 플레이어와 이웃인 시민 전부. 빠지거나 남으면 `422`. 값은 메시지 객체이고 `claim`은 필수, `note`는 생략 가능(기본 `""`, 엔진은 무시하고 `""`로 저장). `player == "bot"`이면 `{}`.
 - 요청의 `turn`이 `turn + 1`이 아니거나 게임이 끝났으면 `409`. 모르는 `game_id`는 `404`.
 - 오류 본문은 기존과 같이 `{"error": "이유"}`.
@@ -438,16 +443,29 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 | GET | `/games/stats` | 플레이 기록 집계 (아래) |
 | GET | `/games/stats.csv` | 같은 집계를 CSV 파일로 (`play_stats.csv`, UTF-8 BOM) |
 
-- 요청·응답 형식은 7.7, 7.8과 같다. 백엔드는 턴 결과를 받은 그대로 저장한다 (예: `games`, `game_turns` JSON 컬럼). 테이블 설계는 4단계에서 정한다.
-- `bot_win_rate`: 같은 설정에서 `player == "bot"`의 마피아 승률 (0.0~1.0, 결과 화면 비교용). 값은 7.2 난이도 표의 측정값을 백엔드가 설정별로 들고 있다. 프리셋 밖 설정(`mafia_count` 2, 표에 없는 `sensor_error`, 기본값이 아닌 `connection`·`memory`·`share_mode`·`share_pairs`, `citizen_type` `"ai"`)이면 `null`. God은 이 필드를 모른다.
+- 요청·응답 형식은 7.7, 7.8과 같다. 백엔드는 턴 결과를 받은 그대로 `game_turns`에 저장한다 (5절).
+- `bot_win_rate`: 같은 설정에서 `player == "bot"`의 마피아 승률 (0.0~1.0, 결과 화면 비교용). 값은 7.2 난이도 표의 측정값을 백엔드가 설정별로 들고 있다. 프리셋 밖 설정(`mafia_count` 2, 표에 없는 `sensor_error`, 기본값이 아닌 `connection`·`memory`·`share_mode`·`share_pairs`, `citizen_type` `"ai"`, `max_turns`가 7이 아닌 판)이면 `null`. God은 이 필드를 모른다.
 - 새 게임을 시작하면 이전 `in_progress` 게임은 `abandoned`.
-- 플레이 기록 집계(`/games/stats`): `status == "finished"`, `player == "human"`, `citizen_type`이 `"wary"` 또는 `"majority"`(`"ai"`는 봇 승률이 없어 제외), `mafia_count` 1, `connection`·`memory`·`share_mode`·`share_pairs`가 기본값, `sensor_error`가 7.2 난이도 프리셋 값(0.48/0.4/0.3)인 판만 센다. `seed`는 따지지 않는다. 승리는 `outcome`이 `"win"` 또는 `"perfect_win"`인 판.
+- 플레이 기록 집계(`/games/stats`): `status == "finished"`, `player == "human"`, `citizen_type`이 `"wary"` 또는 `"majority"`(`"ai"`는 봇 승률이 없어 제외), `mafia_count` 1, `connection`·`memory`·`share_mode`·`share_pairs`가 기본값, `sensor_error`가 7.2 난이도 프리셋 값(0.48/0.4/0.3)이고 `max_turns`가 7인 판만 센다. `seed`는 따지지 않는다. 승리는 `outcome`이 `"win"` 또는 `"perfect_win"`인 판.
   - 응답: `{"items": [...]}`. 시민 종류 2개 × 난이도 3개 = 항상 6개 항목이며, 판이 없는 조합도 `games: 0`으로 들어간다.
   - 항목: `citizen_type`, `difficulty`(`"easy"`/`"normal"`/`"hard"`), `label`(`"쉬움"`/`"보통"`/`"어려움"`), `games`(판 수), `wins`(승리 수), `win_rate`(`wins / games`, 0판이면 `null`), `bot_win_rate`(7.2 표의 같은 난이도 봇 승률).
   - 화면에는 "N판 기준"으로 표기한다. 판 수가 적으므로 통계적 유의성은 주장하지 않는다.
   - CSV는 같은 열 순서이며, `null`은 빈 칸.
 - 실험(`/experiments`)이 `pending`·`running`이면 `POST /games`는 `409`.
 - 오류 코드(404/409/422)와 `detail` 형식은 3절과 같다.
+- God 호출에 실패하면 `502`. 게임 시작 실패는 게임을 남기지 않고, 턴 진행 실패는 게임을 `failed`로 둔다. 단 턴 요청에 God이 `409`·`422`를 돌려주면 그대로 전달하고 게임은 유지한다.
+- `GOD_MODE=mock`이면 `backend/app/god/mock_game.py`를 쓴다. 시민은 모두 다수결이라 의심도와 투표가 없다.
+
+#### 최대 턴 수 연동
+
+`max_turns`는 God 엔진과 Backend에 반영되어 있고, Frontend는 게임의 `config.max_turns`로 달력·마지막 날을 표시한다. 턴 수를 고르는 화면과 요청 전달은 아직 없어 웹 게임은 기본 7턴으로 동작한다.
+
+- Backend `app/schemas.py`의 `GameConfig`: `max_turns` 기본 7, strict 정수 1~20(범위 밖·bool·실수·문자열·null은 `422`). `create_game()`이 `model_dump()` 결과를 `Game.config`에 저장하고 God에 그대로 전달한다.
+- `GOD_MODE=mock`의 `app/god/mock_game.py`도 `config.max_turns`번째 턴에 `turns_done`으로 끝난다.
+- DB의 `Game.config`와 `Game.state`는 JSON이고 턴은 `GameTurn`에 저장하므로 설정 키를 보관할 수 있다. 실제 MySQL 저장·조회는 별도 검증한다. 예전 15턴 기록도 있을 수 있어, `max_turns` 없는 과거 기록을 일괄 7턴으로 단정하지 않는다. 조기 종료 기록만으로 당시 최대 턴 수를 복원할 수는 없으므로, Backend는 7일 단축이 서버에 배포된 2026-11-26 11:11 UTC(`SEVEN_DAYS_SINCE`) 이후에 만든 판만 7턴으로 보고 그 전 판은 길이를 모르는 판으로 둔다. DB 값은 바꾸지 않는다.
+- `bot_win_rate()`·`difficulty_of()`와 봇 승률 표는 7턴 기준이므로 `max_turns`가 7인 판에만 봇 승률을 붙이고 플레이 기록 집계에 넣는다. 다른 길이의 판은 `bot_win_rate`가 `null`이고 집계에서 빠진다. 프리셋 시나리오도 7턴 측정값을 다른 길이의 게임에 그대로 적용하지 않는다.
+- Frontend `gameApi.ts`의 `gameTurns()`가 `config.max_turns`(없으면 7)를 읽어 `VillageBoard.tsx`의 달력·남은 날 수와 `village.ts`의 마지막 날 판정에 쓴다. 남은 일은 `GameStart.tsx`·`GamePage.tsx`에서 턴 수를 고르고 `createGame()`으로 전달하는 것이다. 이론 실험실 시나리오는 7일로 고정한다.
+- 공개 서버의 로그인·사용자별 요청 제한·AI 사용량 예산은 Backend·배포 담당자와 협의한다. God의 20턴 상한만으로 이를 보장하지 않는다. City 입력과 실제 LLM 프롬프트에는 최대 턴 수·정답·역할을 새로 전달하지 않는다.
 
 ### 7.10 City (게임용 `/turn`)
 
@@ -467,7 +485,7 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 ### 7.11 LLM 호출 위치와 키
 
 - **City가 호출한다.** 근거: 판단 주체가 City라는 구조를 지키고 God에는 규칙(공유·모순·투표)만 남긴다. compose는 기본 bridge 네트워크 하나만 쓰고 분리하지 않는다. 그래서 City 컨테이너가 외부 LLM 주소를 바로 호출할 수 있다.
-- God의 AI 시민 City 호출 시간 제한은 40초(City의 LLM 30초보다 길게, `god/main.py` 상수). 시민 5곳은 병렬로 부른다. 규칙 시민은 기본 1초.
+- God의 AI 시민 City 호출 시간 제한은 40초(City의 LLM 30초보다 길게, `god/main.py` 상수). 시민 City는 병렬로 부른다. 규칙 시민은 기본 1초.
 - 게임 전용 키를 쓴다 (PR 리뷰 키와 분리). OpenAI 호환 chat completions로 호출하고, 환경변수 `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`은 City 컨테이너에만 준다. 키가 없으면 테스트용 가짜 LLM을 쓴다 (5단계).
 - 결정, 의심도, 판단 이유는 한 번의 호출로 받는다. 같은 seed 재현은 AI 시민에 보장하지 않는다.
 - `LLM_BASE_URL`은 chat completions **전체 주소** 또는 `/v1` 기본 주소다 (예: `https://api.groq.com/openai/v1`). `/v1`로 끝나면 `/chat/completions`를 붙인다. 기존 전체 주소와 게이트웨이의 끝 슬래시는 유지하며, 비면 OpenAI 기본 주소다.
