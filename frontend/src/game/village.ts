@@ -1220,7 +1220,7 @@ export function resultBaseline(
     }
   }
 
-  // 2. 15일 버텼지만 패배
+  // 2. 마지막 날까지 버텼지만 패배
   if (state.end_reason === 'turns_done') {
     return {
       lines: [
