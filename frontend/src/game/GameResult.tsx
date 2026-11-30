@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { percent } from '../components/results/resultLabels'
-import { SUSPICION, endReasonLabels, outcomeLabels } from '../gameApi'
+import { DEFAULT_TURNS, SUSPICION, endReasonLabels, gameTurns, outcomeLabels } from '../gameApi'
 import type { GameState, TurnResult } from '../gameApi'
 import { BookLink, TheoryBook } from './TheoryBook'
 import { THEORY_TOPICS } from './theoryData'
@@ -383,7 +383,9 @@ export function GameResult({
     state.end_reason ? `끝난 이유: ${endReasonLabels[state.end_reason]}` : null,
     state.bot_win_rate != null
       ? `같은 마을에서 기본 마피아 봇이 이기는 비율은 ${percent(state.bot_win_rate)}예요.`
-      : null,
+      : gameTurns(state.config) !== DEFAULT_TURNS
+        ? `봇 비교는 ${DEFAULT_TURNS}일 판에서만 볼 수 있어요.`
+        : null,
   ].filter(Boolean)
   const idPrefix = useId()
   const [bookTopic, setBookTopic] = useState<TopicKey | null>(null)
