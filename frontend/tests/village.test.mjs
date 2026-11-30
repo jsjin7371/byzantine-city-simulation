@@ -10,7 +10,7 @@ import {
   THEORY_TOPICS,
   condorcetMajorityProb,
   onOffTrajectory,
-} from '../src/game/theoryBook.ts'
+} from '../src/game/theoryData.ts'
 import { difficulties } from '../src/gameApi.ts'
 
 const config = { connection: 'all', citizen_type: 'wary', memory: 'turn', share_mode: 'pairs', share_pairs: 1, mafia_count: 2, player: 'human', sensor_error: 0.4, seed: 1 }
