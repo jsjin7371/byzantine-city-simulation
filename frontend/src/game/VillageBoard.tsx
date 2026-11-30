@@ -193,11 +193,13 @@ function Sky({ danger, highlighted = false }: { danger: boolean; highlighted?: b
 // 달력 트랙. 지난 날은 짙게, 말은 오늘(끝났으면 마지막 날)에 선다. 칸 간격은 한 판 길이(total)에 맞춘다.
 function Calendar({ turn, over, total }: { turn: number; over: boolean; total: number }) {
   const step = Math.floor((654 - CELL_W) / Math.max(1, total - 1))
+  // 날이 많아 칸 간격이 좁아지면 칸 너비도 줄여 서로 겹치지 않게 한다 (18일부터).
+  const cellW = Math.min(CELL_W, step - 4)
   const cellX = (d: number) => 150 + step * (d - 1)
   const day = over ? turn : Math.min(turn + 1, total)
   const left = total - turn
-  const px = cellX(day) + CELL_W / 2
-  const lastCx = cellX(total) + CELL_W / 2
+  const px = cellX(day) + cellW / 2
+  const lastCx = cellX(total) + cellW / 2
   return (
     <g role="img" aria-label={`달력: 마지막 밤 D-${left}, ${day}/${total}일`}>
       <rect x="0" y="598" width="900" height="62" fill="#7a5530" />
@@ -211,7 +213,7 @@ function Calendar({ turn, over, total }: { turn: number; over: boolean; total: n
             key={d}
             x={cellX(d)}
             y="610"
-            width={CELL_W}
+            width={cellW}
             height={CELL_W}
             rx="4"
             fill={d === total ? '#8fa0a8' : d <= turn ? '#b99662' : '#ecd9aa'}
@@ -223,7 +225,7 @@ function Calendar({ turn, over, total }: { turn: number; over: boolean; total: n
         {Array.from({ length: total - 1 }, (_, i) => i + 1)
           .filter((d) => d !== day)
           .map((d) => (
-            <text key={d} x={cellX(d) + CELL_W / 2} y="642">
+            <text key={d} x={cellX(d) + cellW / 2} y="642">
               {d}
             </text>
           ))}
