@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { claimTargets, defaultClaims, createGame, getGame, playTurn, majority } from '../src/gameApi.ts'
+import { DEFAULT_TURNS, TURN_OPTIONS, claimTargets, defaultClaims, createGame, gameTurns, getGame, playTurn, majority } from '../src/gameApi.ts'
 
 const config = { connection: 'all', citizen_type: 'wary', memory: 'turn', share_mode: 'pairs', share_pairs: 1, mafia_count: 2, player: 'human', sensor_error: 0.4, seed: 1 }
 const state = {
@@ -85,4 +85,26 @@ test('playTurn wraps claims in message objects and rejects a different turn', as
 test('majority is more than half of the citizens', () => {
   assert.equal(majority(4), 3)
   assert.equal(majority(3), 2)
+})
+
+test('gameTurns reads max_turns and falls back to 7 days', () => {
+  assert.equal(DEFAULT_TURNS, 7)
+  assert.equal(gameTurns({}), 7)
+  assert.equal(gameTurns({ max_turns: null }), 7)
+  assert.equal(gameTurns({ max_turns: 5 }), 5)
+  assert.equal(gameTurns({ max_turns: 10 }), 10)
+  // 시작 화면 선택지는 기본값을 포함하고, 서버가 받는 범위(1~20) 안에 있어야 한다.
+  assert.ok(TURN_OPTIONS.includes(DEFAULT_TURNS))
+  for (const n of TURN_OPTIONS) assert.ok(Number.isInteger(n) && n >= 1 && n <= 20)
+})
+
+test('createGame sends the chosen max_turns', async (context) => {
+  const fetchMock = context.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(state), { status: 201 }))
+  await createGame('normal', 'wary', undefined, undefined, { max_turns: 10 })
+  assert.deepEqual(JSON.parse(fetchMock.mock.calls[0].arguments[1].body), {
+    mafia_count: 1,
+    sensor_error: 0.4,
+    citizen_type: 'wary',
+    max_turns: 10,
+  })
 })
