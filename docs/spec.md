@@ -268,7 +268,7 @@ experiments 1 ─── N turn_results 1 ─── N city_states
 | 도시 수 | 5 |
 | 역할 `role` | `"player"`(플레이어 마피아, 1명) / `"colleague"`(자동 마피아 동료, 항상 정답의 반대) / `"citizen"`(시민) |
 | 시민 | `role == "citizen"`인 도시. 마피아가 1명이면 4명, 2명이면 3명 |
-| 턴 수 | 게임별 `max_turns`, 기본 7, 허용 범위 1~20 정수 |
+| 턴 수 | 게임별 `max_turns`, 기본 7, 허용 범위 1~20 정수. 웹 시작 화면 선택지는 5·7·10 |
 | 누락·조작 | 게임에서는 `drop_rate = flip_rate = 0` 고정 (조작이 가짜 모순을 만들지 않게) |
 | 주장 `claim` | `"evacuate"`(대피, 기획서의 0) / `"stay"`(잔류, 기획서의 1). 기존 `decision`과 같은 값 |
 | 의심도 `suspicion` | 다른 도시 id(문자열) → 0~100 정수. 다수결 시민은 `null` |
@@ -453,13 +453,13 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 
 #### 최대 턴 수 연동
 
-`max_turns`는 God 엔진과 Backend에 반영되어 있다. Frontend는 아래 연동이 남아 있으며, 연동 전 웹 게임은 기본 7턴으로 동작한다.
+`max_turns`는 God 엔진, Backend, Frontend에 모두 반영되어 있다. 웹 게임은 시작 화면에서 한 판 길이를 5·7·10일 중에 고른다(기본 7). 튜토리얼과 이론 실험실 시나리오는 `max_turns`를 보내지 않아 서버 기본값(7일)으로 진행한다.
 
 - Backend `app/schemas.py`의 `GameConfig`: `max_turns` 기본 7, strict 정수 1~20(범위 밖·bool·실수·문자열·null은 `422`). `create_game()`이 `model_dump()` 결과를 `Game.config`에 저장하고 God에 그대로 전달한다.
 - `GOD_MODE=mock`의 `app/god/mock_game.py`도 `config.max_turns`번째 턴에 `turns_done`으로 끝난다.
 - DB의 `Game.config`와 `Game.state`는 JSON이고 턴은 `GameTurn`에 저장하므로 설정 키를 보관할 수 있다. 실제 MySQL 저장·조회는 별도 검증한다. 예전 15턴 기록도 있을 수 있어, `max_turns` 없는 과거 기록을 일괄 7턴으로 단정하지 않는다. 조기 종료 기록만으로 당시 최대 턴 수를 복원할 수는 없으므로, Backend는 7일 단축이 서버에 배포된 2026-11-26 11:11 UTC(`SEVEN_DAYS_SINCE`) 이후에 만든 판만 7턴으로 보고 그 전 판은 길이를 모르는 판으로 둔다. DB 값은 바꾸지 않는다.
 - `bot_win_rate()`·`difficulty_of()`와 봇 승률 표는 7턴 기준이므로 `max_turns`가 7인 판에만 봇 승률을 붙이고 플레이 기록 집계에 넣는다. 다른 길이의 판은 `bot_win_rate`가 `null`이고 집계에서 빠진다. 프리셋 시나리오도 7턴 측정값을 다른 길이의 게임에 그대로 적용하지 않는다.
-- Frontend `gameApi.ts`의 `GameConfig`·`createGame()`, `GameStart.tsx`·`GamePage.tsx`의 설정 전달, `VillageBoard.tsx`의 달력·남은 날 수, `village.ts`의 마지막 날·결과 해석에서 게임의 `config.max_turns`를 사용하도록 연동한다. 기존 7일 시나리오와 통계 표시는 별도로 유지한다.
+- Frontend `gameApi.ts`의 `gameTurns()`가 게임의 `config.max_turns`를 읽는다. 값이 없거나 `null`인 옛 기록은 화면 표시용으로만 7로 본다. 시작 화면 선택지는 `TURN_OPTIONS`(5·7·10)이고, `GamePage.tsx`가 고른 값을 `createGame()`의 `max_turns`로 보낸다. `VillageBoard.tsx`의 달력·남은 날 수와 `village.ts`의 마지막 날·결과 해석은 게임 길이를 따른다. 7일이 아닌 판은 봇 승률이 없으므로 시작 화면과 결과 화면에 봇 비교는 7일 판만 있다는 안내를 보여 준다. 이론 실험실 시나리오 문구는 7일(`SCENARIO_TURNS`)로 유지한다.
 - 공개 서버의 로그인·사용자별 요청 제한·AI 사용량 예산은 Backend·배포 담당자와 협의한다. God의 20턴 상한만으로 이를 보장하지 않는다. City 입력과 실제 LLM 프롬프트에는 최대 턴 수·정답·역할을 새로 전달하지 않는다.
 
 ### 7.10 City (게임용 `/turn`)
