@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { RefObject } from 'react'
 import type { GameConfig, GameState, TurnResult } from '../gameApi'
 import { BookIcon, BookLink, TheoryBook } from './TheoryBook'
-import { THEORY_TOPICS } from './theoryBook'
+import { THEORY_TOPICS } from './theoryData'
 import { loadCompletedScenarios, scenarioGoalMet, scenarioResultNote } from './village'
 import type { TopicKey } from './village'
 

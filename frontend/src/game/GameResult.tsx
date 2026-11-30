@@ -4,7 +4,7 @@ import { percent } from '../components/results/resultLabels'
 import { SUSPICION, endReasonLabels, outcomeLabels } from '../gameApi'
 import type { GameState, TurnResult } from '../gameApi'
 import { BookLink, TheoryBook } from './TheoryBook'
-import { THEORY_TOPICS } from './theoryBook'
+import { THEORY_TOPICS } from './theoryData'
 import { TAG_LABELS, gameSummary } from './village'
 import type { ChartPin, TagKey, TopicKey } from './village'
 
