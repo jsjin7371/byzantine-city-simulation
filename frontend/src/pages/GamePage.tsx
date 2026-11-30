@@ -4,13 +4,14 @@ import { Progress } from '../components/ui/progress'
 import { decisions, percent } from '../components/results/resultLabels'
 import { errorMessage } from '../lib/errors'
 import {
+  DEFAULT_TURNS,
   SUSPICION,
   createGame,
   defaultClaims,
   getGame,
   playTurn,
 } from '../gameApi'
-import type { CitizenType, Claim, Difficulty, GameState, TurnResult } from '../gameApi'
+import type { CitizenType, Claim, Difficulty, GameState, TurnChoice, TurnResult } from '../gameApi'
 import { GameStart } from '../game/GameStart'
 import { ScenarioBriefing, ScenarioResult, TheoryLab } from '../game/TheoryLab'
 import type { Scenario } from '../game/TheoryLab'
@@ -150,6 +151,7 @@ function scrollIntoView(el: HTMLElement | null) {
 export function GamePage() {
   const [difficulty, setDifficulty] = useState<Difficulty>('normal')
   const [citizenType, setCitizenType] = useState<CitizenType>('wary')
+  const [turns, setTurns] = useState<TurnChoice>(DEFAULT_TURNS)
   const [screen, setScreen] = useState<'start' | 'lab' | 'briefing'>('start')
   const [scenario, setScenario] = useState<Scenario | null>(null)
   const [state, setState] = useState<GameState | null>(null)
@@ -232,7 +234,7 @@ export function GamePage() {
       setScenario(null)
       const game = isTutorial
         ? await createGame('easy', 'wary', undefined, TUTORIAL_SEED)
-        : await createGame(difficulty, citizenType)
+        : await createGame(difficulty, citizenType, undefined, undefined, { max_turns: turns })
       setState(game)
       setTutorial(isTutorial)
       setClaims(defaultClaims(game))
@@ -426,11 +428,13 @@ export function GamePage() {
           <GameStart
             difficulty={difficulty}
             citizenType={citizenType}
+            turns={turns}
             busy={busy}
             error={error}
             headingRef={headingRef}
             onDifficulty={setDifficulty}
             onCitizenType={setCitizenType}
+            onTurns={setTurns}
             onStart={() => start(false)}
             onTutorial={() => start(true)}
             onLab={() => setScreen('lab')}
