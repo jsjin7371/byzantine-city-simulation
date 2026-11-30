@@ -64,6 +64,9 @@ export type TurnResult = {
 // 한 판 길이(max_turns). 서버가 config.max_turns로 돌려준다. 길이를 모르는 옛 기록(null)은 화면 표시용으로만 7일로 본다.
 export const DEFAULT_TURNS = 7
 export const gameTurns = (config: Pick<GameConfig, 'max_turns'>) => config.max_turns ?? DEFAULT_TURNS
+// 시작 화면에서 고르는 한 판 길이. 봇 승률은 7일 기준으로만 측정되어 있다.
+export const TURN_OPTIONS = [5, 7, 10] as const
+export type TurnChoice = (typeof TURN_OPTIONS)[number]
 // 7.6 의심도 규칙 (눈치 시민). engine/city/logic.py와 같은 값.
 export const SUSPICION = { agree: -20, disagree: 20, contradiction: 20, threshold: 60 }
 
