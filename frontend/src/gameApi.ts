@@ -17,6 +17,7 @@ export type GameConfig = {
   player: 'human' | 'bot'
   sensor_error: number
   seed: number | null
+  max_turns?: number | null
 }
 
 export type GameState = {
@@ -60,11 +61,13 @@ export type TurnResult = {
   next_share_pairs?: [number, number][] | null
 }
 
-export const TOTAL_TURNS = 7
+// 한 판 길이(max_turns). 서버가 config.max_turns로 돌려준다. 길이를 모르는 옛 기록(null)은 화면 표시용으로만 7일로 본다.
+export const DEFAULT_TURNS = 7
+export const gameTurns = (config: Pick<GameConfig, 'max_turns'>) => config.max_turns ?? DEFAULT_TURNS
 // 7.6 의심도 규칙 (눈치 시민). engine/city/logic.py와 같은 값.
 export const SUSPICION = { agree: -20, disagree: 20, contradiction: 20, threshold: 60 }
 
-// 시민 과반 (4명이면 3, 3명이면 2). 7턴에 이만큼 오답이면 승리.
+// 시민 과반 (4명이면 3, 3명이면 2). 마지막 턴에 이만큼 오답이면 승리.
 export const majority = (citizens: number) => Math.floor(citizens / 2) + 1
 
 // 7.2 난이도 표. 나머지 값은 백엔드 기본값을 쓴다.
