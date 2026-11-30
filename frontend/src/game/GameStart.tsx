@@ -859,12 +859,6 @@ export function GameStart({
           />
 
           <g transform={`translate(0, ${TURN_PLANK_SHIFT})`}>
-          {/* 7일이 아닌 판 안내. 봇 승률은 7일 판에서만 측정되어 있다. */}
-          {turns !== DEFAULT_TURNS && (
-            <text x="576" y="441" fontSize="17" fontWeight="700" textAnchor="middle" className="vb-rust">
-              봇 비교는 {DEFAULT_TURNS}일 판만 있어요
-            </text>
-          )}
           {/* 표지판과 아래 쪽지 3장을 잇는 작은 끈 */}
           <g stroke="#5a3d22" strokeWidth="2" strokeDasharray="3 3" opacity="0.75" filter="url(#vs-rough-sm)" aria-hidden="true">
             <line x1="432" y1="420" x2="420" y2="449" />
@@ -1044,6 +1038,13 @@ export function GameStart({
             처음이라면? 튜토리얼
           </text>
         </g>
+
+        {/* 7일이 아닌 판 안내. 봇 승률은 7일 판에서만 측정되어 있다. */}
+        {turns !== DEFAULT_TURNS && (
+          <text x="720" y="884" fontSize="18" fontWeight="700" textAnchor="middle" className="vb-cream">
+            봇 비교는 {DEFAULT_TURNS}일 판만 있어요
+          </text>
+        )}
       </svg>
 
       {helpOpen && (
