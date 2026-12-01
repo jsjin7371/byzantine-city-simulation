@@ -36,9 +36,9 @@
 2. God은 주민인 City에 힌트, 받은 쪽지, 쪽지 비교 결과를 보내 판단을 받고, 재판과 승패를 정합니다.
 3. God이 응답으로 돌려준 턴 결과를 api가 DB에 저장하고 화면에 전달합니다.
 
-게임은 도시 5곳으로 진행합니다. 엔진은 게임 도시 5~7곳을 지원하지만 화면과 api는 아직 연결하지 않았습니다.
+게임은 도시 5곳으로 진행합니다.
 
-Compose는 컨테이너를 네트워크 넷으로 나눕니다. City는 God하고만 같은 네트워크에 있고 api·DB에는 직접 닿지 않습니다 ([docs/container-networks.md](docs/container-networks.md)).
+Compose는 컨테이너를 네트워크 네 개로 나눕니다. City는 God하고만 같은 네트워크에 있고 api·DB에는 직접 닿지 않습니다 ([docs/container-networks.md](docs/container-networks.md)).
 
 | 네트워크 | 서비스 |
 |---|---|
@@ -67,8 +67,8 @@ Compose는 컨테이너를 네트워크 넷으로 나눕니다. City는 God하�
 | `backend/` | api, DB 스키마 |
 | `engine/` | 시뮬레이션 (god, city) |
 | `experiments/` | 게임 승률 측정 스크립트와 결과 CSV ([README](experiments/README.md)) |
-| `deploy/` | 엔진 Kubernetes 매니페스트와 검사 스크립트 |
-| `docs/` | 명세, README 이미지 |
+| `deploy/` | 엔진 Kubernetes 매니페스트와 검사 스크립트, City 7개 확장 Compose 파일 |
+| `docs/` | 명세, 컨테이너 네트워크 설명, README 이미지 |
 | `.github/` | CI·배포 워크플로, AI 리뷰, PR 템플릿, 브랜치 규칙 |
 
 ## 실행
@@ -83,7 +83,7 @@ docker compose ps    # api·mysql이 healthy인지 확인
 - API 문서: http://127.0.0.1:8000/docs
 - 종료: `docker compose stop` (실험 기록 유지)
 - DB까지 초기화: `docker compose down -v`
-- DB 접속: MySQL은 내부 네트워크에만 있어 PC 포트가 열리지 않을 수 있습니다. `docker compose exec mysql mysql -u <계정> -p`를 씁니다.
+- DB 접속: MySQL은 내부 네트워크에만 있어 PC 포트가 열리지 않을 수 있습니다. `docker compose exec mysql mysql -u byzantine -p byzantine`(기본 비밀번호 `byzantine`)를 씁니다.
 
 기본 구성은 City 5개라 실험 도시 수를 5개까지 고를 수 있습니다. 6·7개로 실험하려면 City를 7개 띄웁니다.
 
