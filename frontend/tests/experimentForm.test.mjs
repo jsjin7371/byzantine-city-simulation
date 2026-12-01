@@ -50,4 +50,5 @@ test('city count is an integer from 3 to 7 and caps the Byzantine city count', (
   assert.ok(errorsFor({ n_cities: '7', byzantine_count: '8' }).byzantine_count)
   assert.deepEqual(errorsFor({ n_cities: '3', byzantine_count: '3' }), {})
   assert.match(errorsFor({ n_cities: '3', byzantine_count: '4' }).byzantine_count, /0–3/)
+  assert.equal(errorsFor({ n_cities: '8', byzantine_count: '7' }).byzantine_count, undefined)
 })

@@ -54,7 +54,8 @@ export function validateExperimentDraft(draft: ExperimentDraft): FormErrors {
   // 이모지도 백엔드(Python)와 같은 유니코드 코드 포인트 단위로 세어 길이를 검사한다.
   if (Array.from(draft.name).length > NAME_MAX_LENGTH) errors.name = `실험 이름은 ${NAME_MAX_LENGTH}자 이하로 입력해 주세요.`
   for (const base of settingFields) {
-    const field = withCityCount(base, cityCount(draft))
+    // 도시 수가 잘못된 동안에는 비잔틴을 기본 범위로 검사한다(n_cities를 먼저 검사한다).
+    const field = errors.n_cities ? base : withCityCount(base, cityCount(draft))
     const raw = draft[field.name].trim()
     // 빈 값이 Number('')로 0이 되거나, 16진수 등 의도하지 않은 표기가 허용되지 않게 형식부터 검사한다.
     const pattern = field.integer ? /^\d+$/ : /^(?:\d+(?:\.\d*)?|\.\d+)$/
