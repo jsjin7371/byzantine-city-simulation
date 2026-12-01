@@ -906,6 +906,7 @@ export function GameStart({
                 aria-label="난이도 기준 설명 보기"
                 aria-expanded={helpOpen}
                 onClick={toggleHelp}
+                // 이벤트 때 감싸야 렌더 중 ref 접근 lint 경고가 안 난다(toggleHelp → closeHelp가 ref를 읽음).
                 onKeyDown={(e) => onActivateKey(toggleHelp)(e)}
                 onMouseEnter={openHover}
                 onMouseLeave={closeHoverSoon}

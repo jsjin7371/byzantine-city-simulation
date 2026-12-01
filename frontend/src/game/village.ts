@@ -1112,8 +1112,6 @@ function trialRecord(turn: Pick<TurnResult, 'cities' | 'vote'> | undefined) {
   return { accused, sus: peakSus(citizens, accused), drawn: sure * 2 <= citizens.length }
 }
 
-// 출발선 문장 (목업 "검토용 7가지" 표 기준). 화면 겉면에는 수식을 쓰지 않는다.
-// 시나리오 판(scenarioTopic 지정)에서는 "이론으로" 링크와 부제를 해당 시나리오 이론 주제에 맞춘다.
 // accused 집을 지목한 집 번호 (오름차순).
 function votersFor(ballots: Record<string, number>, accused: number | null): number[] {
   return Object.entries(ballots)
@@ -1122,6 +1120,8 @@ function votersFor(ballots: Record<string, number>, accused: number | null): num
     .sort((a, b) => a - b)
 }
 
+// 출발선 문장 (목업 "검토용 7가지" 표 기준). 화면 겉면에는 수식을 쓰지 않는다.
+// 시나리오 판(scenarioTopic 지정)에서는 "이론으로" 링크와 부제를 해당 시나리오 이론 주제에 맞춘다.
 export function resultBaseline(
   state: Pick<GameState, 'config' | 'roles' | 'player_city' | 'truth' | 'outcome' | 'end_reason'>,
   history: Pick<TurnResult, 'turn' | 'cities' | 'vote'>[],
