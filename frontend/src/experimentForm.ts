@@ -1,4 +1,3 @@
-export const CITY_COUNT = 5
 export const NAME_MAX_LENGTH = 50
 export const SEED_MAX = 2147483647
 export const seedMaxText = SEED_MAX.toLocaleString('en-US')

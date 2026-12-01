@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, useId } from 'react'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 import { Badge } from './ui/badge'
 import { cityIds, clip, neighbours, pentagonPoints } from './networkGeometry'
-import { CITY_COUNT } from '../experimentForm'
 
 type Selection = number | 'god'
 const idleText = '연결 구조 미리보기입니다. 이 화면은 연결 구조만 보여줍니다.'
@@ -15,12 +14,14 @@ function RouteArrow({ both = false }: { both?: boolean }) {
   )
 }
 
-export function NetworkCanvas() {
+export function NetworkCanvas({ count }: { count: number }) {
   const stage = useRef<HTMLDivElement>(null)
   const cityNodes = useRef(new Map<number, HTMLButtonElement>())
   const god = useRef<HTMLButtonElement>(null)
   const markerId = useId()
-  const [selected, setSelected] = useState<Selection>('god')
+  const [picked, setSelected] = useState<Selection>('god')
+  // 도시 수를 줄여 선택한 도시가 없어지면 God을 선택한 것으로 본다.
+  const selected: Selection = picked !== 'god' && picked > count ? 'god' : picked
   const [layer, setLayer] = useState('all')
   const [playing, setPlaying] = useState(false)
   const [elapsed, setElapsed] = useState(0)
@@ -105,7 +106,7 @@ export function NetworkCanvas() {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setStatus(
         selected === 'god'
-          ? 'God은 현재 턴에 다섯 도시 모두에게 힌트를 줍니다. 각 도시의 메시지는 다음 턴에 양쪽 이웃에게 도착합니다.'
+          ? 'God은 현재 턴에 모든 도시에게 힌트를 줍니다. 각 도시의 메시지는 다음 턴에 양쪽 이웃에게 도착합니다.'
           : '현재 턴에 God의 힌트를 받고, 이웃에게 보낸 메시지는 다음 턴에 도착합니다. 동작 줄이기 설정으로 이동 효과를 생략했습니다.',
       )
       return
@@ -115,11 +116,11 @@ export function NetworkCanvas() {
   }
   const origin = { x: size.width / 2, y: size.height / 2 + 8 }
   const radius = Math.min((size.height - 76) / 2, (size.width - 230) / 2, 274)
-  const points = pentagonPoints(origin, radius)
+  const points = pentagonPoints(origin, radius, count)
   // 힌트는 God→도시, 메시지는 원형으로 연결된 양쪽 이웃 사이의 경로다.
   const messages = points.map((p, i) => ({
-    start: clip(p, points[(i + 1) % CITY_COUNT], size.nodeWidth / 2 + 5, size.nodeHeight / 2 + 5),
-    end: clip(points[(i + 1) % CITY_COUNT], p, size.nodeWidth / 2 + 5, size.nodeHeight / 2 + 5),
+    start: clip(p, points[(i + 1) % count], size.nodeWidth / 2 + 5, size.nodeHeight / 2 + 5),
+    end: clip(points[(i + 1) % count], p, size.nodeWidth / 2 + 5, size.nodeHeight / 2 + 5),
   }))
   const hints = points.map((p) => ({
     start: clip(origin, p, size.sourceWidth / 2 + 1, size.sourceHeight / 2 + 1),
@@ -132,8 +133,8 @@ export function NetworkCanvas() {
           { ...hints[selected - 1], from: 0, to: 1000, hint: true },
           { ...messages[selected - 1], from: 1200, to: 2500, hint: false },
           {
-            start: messages[neighbours(selected).left - 1].end,
-            end: messages[neighbours(selected).left - 1].start,
+            start: messages[neighbours(selected, count).left - 1].end,
+            end: messages[neighbours(selected, count).left - 1].start,
             from: 1200,
             to: 2500,
             hint: false,
@@ -162,7 +163,7 @@ export function NetworkCanvas() {
       <div className="network-toolbar">
         <div className="network-heading">
           <h2 id="network-heading">도시 네트워크</h2>
-          <Badge variant="outline">{`${CITY_COUNT}개 도시`}</Badge>
+          <Badge variant="outline">{`${count}개 도시`}</Badge>
         </div>
         <ToggleGroup
           type="single"
@@ -220,13 +221,13 @@ export function NetworkCanvas() {
               ))}
             </defs>
             {messages.map((path, i) => {
-              const active = selected === i + 1 || selected === neighbours(i + 1).right
+              const active = selected === i + 1 || selected === neighbours(i + 1, count).right
               return (
                 <path
                   key={i}
                   id={`message-${i + 1}`}
                   data-from={i + 1}
-                  data-to={neighbours(i + 1).right}
+                  data-to={neighbours(i + 1, count).right}
                   className={`edge message${active ? ' active' : ''}`}
                   d={`M ${path.start.x} ${path.start.y} L ${path.end.x} ${path.end.y}`}
                   markerStart={`url(#${markerId}-${active ? 'active' : 'ring'})`}
@@ -263,7 +264,7 @@ export function NetworkCanvas() {
             </g>
           </svg>
           <div id="city-nodes">
-            {cityIds.map((city, i) => (
+            {cityIds(count).map((city, i) => (
               <button
                 ref={(node) => {
                   if (node) cityNodes.current.set(city, node)
@@ -285,10 +286,10 @@ export function NetworkCanvas() {
                     event.key === 'Home'
                       ? 1
                       : event.key === 'End'
-                        ? 5
+                        ? count
                         : event.key === 'ArrowRight'
-                          ? neighbours(city).right
-                          : neighbours(city).left,
+                          ? neighbours(city, count).right
+                          : neighbours(city, count).left,
                     true,
                   )
                 }}
@@ -374,11 +375,11 @@ export function NetworkCanvas() {
                 <div className="connection-row">
                   <span>메시지 교환</span>
                   <div className="route-parts">
-                    {pathLink(neighbours(selected).left)}
+                    {pathLink(neighbours(selected, count).left)}
                     <RouteArrow both />
                     <span className="current-city">도시 0{selected}</span>
                     <RouteArrow both />
-                    {pathLink(neighbours(selected).right)}
+                    {pathLink(neighbours(selected, count).right)}
                   </div>
                 </div>
               </>

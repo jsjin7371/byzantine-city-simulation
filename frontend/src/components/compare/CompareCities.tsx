@@ -112,7 +112,9 @@ export function CompareCityDetails({
           {sides.map((side, i) => (
             <section key={i} aria-label={`실험 ${sideLabels[i]} 도시 상세`}>
               <strong className={sideClasses[i]}>실험 {sideLabels[i]}</strong>
-              {side.data ? (
+              {side.data && city > side.data.cities.length ? (
+                <p>— 이 실험에는 없는 도시입니다.</p>
+              ) : side.data ? (
                 <CityDetail data={side.data} city={city} />
               ) : (
                 <p>{side.missing ? '해당 턴 없음' : side.error ? '조회 실패' : '결과 없음'}</p>
@@ -164,8 +166,14 @@ export function CompareCityTable({
   city,
   sides,
   ready,
+  cityCount,
   onDetail,
-}: CitiesProps & { turn: number; ready: boolean; onDetail: (city: number) => void }) {
+}: CitiesProps & {
+  turn: number
+  ready: boolean
+  cityCount: number
+  onDetail: (city: number) => void
+}) {
   return (
     <section className="cp-lower">
       <div className="cp-section-title">
@@ -215,14 +223,15 @@ export function CompareCityTable({
             </tr>
           </thead>
           <tbody>
-            {cityIds.map((n) => (
+            {cityIds(cityCount).map((n) => (
               <tr key={n} data-city={n} data-selected={city === n}>
                 <th>도시 {n}</th>
                 {compareFields.map((field) => {
                   const values = sides.map((side) => cityValue(side.data, n, field))
-                  // 양쪽 결과가 모두 있을 때만 비교한다. 조회 중이거나 없는 턴은 차이로 보지 않는다.
+                  // 양쪽 결과가 모두 있을 때만 비교한다. 조회 중이거나 없는 턴·도시('—')는 차이로 보지 않는다.
                   const different =
-                    sides.every((side) => side.data) && values[0].text !== values[1].text
+                    values.every((value) => value.tone !== 'muted') &&
+                    values[0].text !== values[1].text
                   return (
                     <td key={field.label} data-different={different}>
                       {values.map((value, i) => (

@@ -101,8 +101,8 @@ export function CityDetail({ data, city }: { data: TurnDetail; city: number | nu
         </span>
       </div>
       <p className="rs-muted">
-        왼쪽 이웃: 도시 {neighbours(row.city).left} / 오른쪽 이웃: 도시{' '}
-        {neighbours(row.city).right}
+        왼쪽 이웃: 도시 {neighbours(row.city, data.cities.length).left} / 오른쪽 이웃: 도시{' '}
+        {neighbours(row.city, data.cities.length).right}
       </p>
       <dl className="rs-detail-values">
         {fields.map((field) => (

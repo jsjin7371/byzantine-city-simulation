@@ -150,7 +150,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
             </Badge>
           </div>
           <div className="workbench">
-            <NetworkCanvas />
+            <NetworkCanvas count={cityCount(draft)} />
             <aside className="settings-pane" aria-labelledby="settings-title">
               <div className="settings-heading">
                 <div>
