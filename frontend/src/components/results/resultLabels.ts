@@ -11,10 +11,12 @@ export const SEED_RANDOM_TEXT = '무작위'
 export const UNNAMED_EXPERIMENT = '이름 없는 실험'
 // 결과 탐색과 비교 화면이 설정값을 같은 형식으로 보여준다.
 // 확률(0~1)은 입력 화면과 같은 백분율로, seed는 0도 유효하므로 null일 때만 무작위로 표시한다.
-export function configValueText(config: ExperimentConfig, key: keyof ExperimentConfig) {
+// 도시 수(n_cities)는 config 밖의 값이라 호출하는 쪽에서 합쳐 넘긴다.
+type ConfigValues = ExperimentConfig & { n_cities?: number }
+export function configValueText(config: ConfigValues, key: keyof ConfigValues) {
   const value = config[key]
   if (value === null) return SEED_RANDOM_TEXT
-  return isRateField(key) ? percent(value) : String(value)
+  return isRateField(key) ? percent(Number(value)) : String(value)
 }
 export const truths = { danger: '위험', safe: '안전' }
 export const decisions = { evacuate: '대피', stay: '잔류' }

@@ -62,11 +62,9 @@ export function CompareConditions({
                   >
                     <th>{label}</th>
                     {[0, 1].map((i) => (
-                      <td key={i}>{!configs
-                          ? '—'
-                          : key === 'n_cities'
-                            ? configs[i].n_cities
-                            : configValue(configs[i], key)}</td>
+                      <td key={i}>
+                        {configs ? configValue(configs[i], key) : '—'}
+                      </td>
                     ))}
                     <td>
                       {configs

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useId } from 'react'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 import { Badge } from './ui/badge'
-import { cityIds, clip, neighbours, pentagonPoints, spreadRadius } from './networkGeometry'
+import { cityIds, clip, neighbours, polygonPoints, spreadRadius } from './networkGeometry'
 
 type Selection = number | 'god'
 const idleText = '연결 구조 미리보기입니다. 이 화면은 연결 구조만 보여줍니다.'
@@ -117,7 +117,7 @@ export function NetworkCanvas({ count }: { count: number }) {
   const origin = { x: size.width / 2, y: size.height / 2 + 8 }
   // 짝수는 맨 아래에도 꼭짓점이 있어 상자가 테두리를 넘지 않게 여유를 더 둔다.
   const radius = Math.min((size.height - (count % 2 ? 76 : 86)) / 2, (size.width - 230) / 2, 274)
-  const points = pentagonPoints(
+  const points = polygonPoints(
     origin,
     radius,
     count,

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useId } from 'react'
 import type { TurnDetail } from '../../experimentsApi'
 import { decisions, sends, truths } from './resultLabels'
-import { clip, neighbours, pentagonPoints, spreadRadius } from '../networkGeometry'
+import { clip, neighbours, polygonPoints, spreadRadius } from '../networkGeometry'
 import { onActivateKey } from '../../lib/keyboard'
 
 // 노드 크기(px). 연결선은 노드 테두리에서 조금 떨어진 곳에서 끝난다.
@@ -36,14 +36,14 @@ export function ResultNetwork({
   // 도시 수는 턴 결과의 도시 목록(실험의 n_cities)과 같다.
   const count = data?.cities.length ?? 0
   // 반지름 1인 다각형의 너비·높이. 도시 수에 따라 달라진다.
-  const unit = pentagonPoints({ x: 0, y: 0 }, 1, count || 5)
+  const unit = polygonPoints({ x: 0, y: 0 }, 1, count || 5)
   const unitWidth = 2 * Math.max(...unit.map((p) => Math.abs(p.x)))
   const unitHeight = 1 + Math.max(...unit.map((p) => p.y))
   // 실제 픽셀 좌표로 정다각형을 계산해 작은 창에서도 글자 크기를 축소하지 않는다.
   const radius = Math.max(80, Math.min((size.height - 70) / unitHeight, (size.width - 150) / unitWidth, 230))
   const nodeWidth = size.height < 300 ? 106 : 118
   const center = { x: size.width / 2, y: (size.height - radius * unitHeight) / 2 + radius }
-  const points = pentagonPoints(
+  const points = polygonPoints(
     center,
     radius,
     count,

@@ -24,11 +24,9 @@ export function ExperimentConfigValues({ experiment }: { experiment: Experiment 
             {key === 'byzantine_count' && experiment && ` (${experiment.n_cities}개 중)`}
           </dt>
           <dd>
-            {!experiment
-              ? '—'
-              : key === 'n_cities'
-                ? experiment.n_cities
-                : configValueText(experiment.config, key)}
+            {experiment
+              ? configValueText({ ...experiment.config, n_cities: experiment.n_cities }, key)
+              : '—'}
           </dd>
         </div>
       ))}

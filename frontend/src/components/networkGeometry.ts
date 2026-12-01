@@ -11,7 +11,7 @@ export const neighbours = (city: number, count: number) => ({
 
 // 1번 도시를 맨 위에 두고 시계 방향으로 정다각형 꼭짓점을 도시 수만큼 만든다.
 // radiusX를 주면 가로로만 벌린 타원 위에 놓는다.
-export function pentagonPoints(center: Point, radius: number, count: number, radiusX = radius): Point[] {
+export function polygonPoints(center: Point, radius: number, count: number, radiusX = radius): Point[] {
   const step = 360 / count
   return cityIds(count).map((_, i) => ({
     x: center.x + radiusX * Math.cos(((-90 + i * step) * Math.PI) / 180),

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { EXPERIMENT_PAGE_SIZE, compareExperiments, listExperiments } from '../experimentsApi'
 import type { ComparisonExperiment, Experiment } from '../experimentsApi'
 import { errorMessage } from '../lib/errors'
-import { cityCount, createExperimentDraft } from '../experimentForm'
+import { createExperimentDraft } from '../experimentForm'
 import { CompareTimeline, CompareTurnControls } from '../components/compare/CompareTimeline'
 import { useComparisonTurn } from '../components/compare/useComparisonTurn'
 import { Button } from '../components/ui/button'
@@ -14,7 +14,7 @@ import {
 import { CompareConditions } from '../components/compare/CompareConditions'
 import './ComparePage.css'
 
-const defaultCityCount = cityCount(createExperimentDraft())
+const defaultCityCount = Number(createExperimentDraft().n_cities)
 const message = (cause: unknown) => errorMessage(cause, '비교 결과를 불러오지 못했습니다.')
 export function ComparePage() {
   const detailRef = useRef<HTMLDivElement>(null)
