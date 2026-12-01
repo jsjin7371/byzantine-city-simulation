@@ -1,5 +1,5 @@
 import { neighbours } from './components/networkGeometry.ts'
-import { request } from './experimentsApi.ts'
+import { postJson, record, request } from './experimentsApi.ts'
 
 // docs/spec.md 7절(마피아 게임) 형식을 그대로 쓴다. 도시 id는 JSON 키일 때 문자열, 값일 때 정수.
 export type Truth = 'danger' | 'safe'
@@ -117,9 +117,6 @@ export const outcomeLabels: Record<Outcome, string> = {
 }
 export const endReasonLabels = { caught: '재판으로 발각', turns_done: '마지막 밤까지 진행' }
 
-const record = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 function validState(data: unknown, id?: number): data is GameState {
   return (
     record(data) &&
@@ -146,12 +143,7 @@ export async function createGame(
     ...overrides,
     ...(seed !== undefined ? { seed } : {}),
   }
-  const data = await request('/api/games', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal,
-  })
+  const data = await request('/api/games', postJson(payload, signal))
   if (!validState(data)) throw new Error('게임 응답 형식이 올바르지 않습니다.')
   return data
 }
@@ -174,12 +166,7 @@ export async function playTurn(
       Object.entries(claims).map(([city, claim]) => [city, { claim, note: '' }]),
     ),
   }
-  const data = await request(`/api/games/${id}/turns`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  })
+  const data = await request(`/api/games/${id}/turns`, postJson(body, signal))
   if (!record(data) || data.game_id !== id || data.turn !== turn || !Array.isArray(data.cities))
     throw new Error('턴 결과 응답 형식이 올바르지 않습니다.')
   return data as TurnResult
