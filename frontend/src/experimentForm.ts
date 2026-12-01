@@ -45,7 +45,7 @@ export function cityCount(draft: ExperimentDraft) {
 }
 export function withCityCount(field: (typeof settingFields)[number], n: number) {
   return field.name === 'byzantine_count'
-    ? { ...field, max: n, hint: `전체 ${n}개 중 0–${n}개 · 정수`, unit: `/ ${n}개` }
+    ? { ...field, max: n, hint: `0–${n}개 · 정수`, unit: `/ ${n}개` }
     : field
 }
 
