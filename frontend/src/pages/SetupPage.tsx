@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   NAME_MAX_LENGTH,
+  cityCount,
   countFields,
   createExperimentDraft,
   fieldLabels,
@@ -9,6 +10,7 @@ import {
   seedMaxText,
   settingFields,
   validateExperimentDraft,
+  withCityCount,
 } from '../experimentForm'
 import type { ExperimentDraft, ExperimentField } from '../experimentForm'
 import type { useExperiment } from '../useExperiment'
@@ -134,7 +136,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
           <div className="page-title">
             <div>
               <h1>실험 설정</h1>
-              <p>불확실한 정보 속, 다섯 도시의 합의를 실험하세요.</p>
+              <p>불확실한 정보 속, 도시들의 합의를 실험하세요.</p>
             </div>
             <Badge
               variant="outline"
@@ -182,7 +184,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
                   <fieldset className="base-settings">
                     <legend className="group-title">실험 구성</legend>
                     <div className="basic-fields">
-                      {countFields.map((f) => (
+                      {countFields.map((base) => withCityCount(base, cityCount(draft))).map((f) => (
                         <div className="field" key={f.name}>
                           <label htmlFor={f.name}>{f.label}</label>
                           <div className="number-box">
@@ -418,7 +420,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
                       <h4>실행에 사용한 조건</h4>
                       <dl>
                         {runConfigFields.map((key) => {
-                          const val = config[key]
+                          const val = (config as Partial<Record<ExperimentField, string | number | null>>)[key]
                           return (
                             <div key={key}>
                               <dt>{fieldLabels[key]}</dt>

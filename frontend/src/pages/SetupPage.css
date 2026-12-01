@@ -371,7 +371,7 @@
 }
 .a3-workspace .basic-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 .a3-workspace .field > label {

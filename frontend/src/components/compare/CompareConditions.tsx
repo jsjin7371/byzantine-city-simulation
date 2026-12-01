@@ -3,7 +3,10 @@ import { fieldLabels, settingFields } from '../../experimentForm'
 import { configValueText as configValue } from '../results/resultLabels'
 
 // 입력 화면과 같은 순서로 비교한다.
-const configKeys: (keyof ExperimentConfig)[] = [...settingFields.map((field) => field.name), 'seed']
+const configKeys: (keyof ExperimentConfig)[] = [
+  ...settingFields.map((field) => field.name).filter((name) => name !== 'n_cities'),
+  'seed',
+]
 const configFields = configKeys.map((key) => [key, fieldLabels[key]] as const)
 
 export function CompareConditions({ visible }: { visible: ComparisonExperiment[] | null }) {
