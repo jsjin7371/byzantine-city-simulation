@@ -886,7 +886,7 @@ export const TAG_LABELS: Record<TagKey, string> = {
   equiv: '이중 발언',
 }
 
-export type Moment = {
+type Moment = {
   day: number | null
   text: string
   tag?: TagKey
@@ -1442,7 +1442,7 @@ function highSuspicionCitizens(cities: TurnResult['cities'], me: number) {
 
 // 신뢰 끊김: 눈치 주민의 나(플레이어)에 대한 의심도가 처음 80 이상이 된 날. 다수결·AI 주민이면 생략.
 // 이후 날이 모두 80 이상일 때만 "N일째부터", 아니면 "N일째에는"으로 적는다.
-export function detectTrustBrokenMoment(
+function detectTrustBrokenMoment(
   state: Pick<GameState, 'player_city' | 'config'>,
   history: Pick<TurnResult, 'turn' | 'cities'>[],
 ): Moment | null {
@@ -1470,7 +1470,7 @@ export function detectTrustBrokenMoment(
 }
 
 // 한꺼번에 풀림: 속은 주민 수가 전날 과반 이상 → 오늘 과반 미만으로 떨어진 첫날과 그날의 상태. AI 주민이면 생략.
-export function detectDeceptionDropMoment(
+function detectDeceptionDropMoment(
   state: Pick<GameState, 'player_city' | 'roles' | 'config' | 'truth'>,
   history: Pick<TurnResult, 'turn' | 'cities'>[],
   deceived: number[],
@@ -1839,7 +1839,7 @@ export const DIFFICULTY_STATS: readonly DifficultyStat[] = (
 const COMPLETED_SCENARIOS_KEY = 'byzantine:completed-scenarios'
 
 // 이번 판에서 내 쪽지 모순이 드러난 턴 목록.
-export function playerContradictionTurns<T extends Pick<TurnResult, 'turn' | 'sharing'>>(
+function playerContradictionTurns<T extends Pick<TurnResult, 'turn' | 'sharing'>>(
   playerCity: number,
   history: T[],
 ): T[] {

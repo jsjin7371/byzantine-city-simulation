@@ -4,7 +4,7 @@ import { request } from './experimentsApi.ts'
 export type Truth = 'danger' | 'safe'
 export type Claim = 'evacuate' | 'stay'
 export type Role = 'player' | 'colleague' | 'citizen'
-export type Message = { claim: Claim; note: string }
+type Message = { claim: Claim; note: string }
 export type Outcome = 'perfect_win' | 'win' | 'loss'
 
 export type GameConfig = {
@@ -35,7 +35,7 @@ export type GameState = {
   bot_win_rate?: number | null
 }
 
-export type CityTurn = {
+type CityTurn = {
   city: number
   role: Role
   hint: Truth | null
