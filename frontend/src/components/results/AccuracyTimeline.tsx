@@ -1,6 +1,7 @@
 import type { TurnSummary } from '../../experimentsApi'
 import { percent } from './resultLabels'
-import { showTurnLabel, turnScale } from '../chartScale'
+import { PercentAxis, showTurnLabel, turnScale } from '../chartScale'
+import { TurnNav } from '../TurnNav'
 import { onActivateKey } from '../../lib/keyboard'
 
 // 그래프 좌표(SVG viewBox 기준). 왼쪽은 % 눈금, 아래쪽은 턴 번호 자리다.
@@ -39,14 +40,7 @@ export function AccuracyTimeline({
           role="group"
           aria-label="전체 턴 정확도 그래프. 점을 선택해 턴 이동"
         >
-          {[0, 50, 100].map((value) => (
-            <g key={value}>
-              <text x="2" y={y(value / 100) + 4}>
-                {value}%
-              </text>
-              <line x1={CHART.left} x2={CHART.right} y1={y(value / 100)} y2={y(value / 100)} />
-            </g>
-          ))}
+          <PercentAxis y={y} left={CHART.left} right={CHART.right} />
           {current && <line className="rs-cursor" x1={x(turn)} x2={x(turn)} y1="15" y2="137" />}
           <polyline points={turns.map((row) => `${x(row.turn)},${y(row.accuracy)}`).join(' ')} />
           {turns.map((row) => (
@@ -89,34 +83,20 @@ export function AccuracyTimeline({
       ) : (
         <div className="rs-chart-empty">실험을 선택하면 모든 턴의 정확도가 표시됩니다.</div>
       )}
-      <div className="rs-turn-nav">
-        <button
-          disabled={index <= 0}
-          onClick={() => onTurn(turns[index - 1].turn)}
-          aria-label="이전 턴"
-        >
-          이전
-        </button>
-        <label htmlFor="result-turn">{current ? `${turn} / ${last}턴` : '턴 선택'}</label>
-        <input
-          id="result-turn"
-          type="range"
-          min={0}
-          max={Math.max(0, turns.length - 1)}
-          value={Math.max(0, index)}
-          disabled={!turns.length}
-          aria-label="결과 턴 선택"
-          aria-valuetext={current ? `${turn}턴` : '결과 없음'}
-          onChange={(e) => onTurn(turns[Number(e.target.value)].turn)}
-        />
-        <button
-          disabled={index < 0 || index >= turns.length - 1}
-          onClick={() => onTurn(turns[index + 1].turn)}
-          aria-label="다음 턴"
-        >
-          다음
-        </button>
-      </div>
+      <TurnNav
+        className="rs-turn-nav"
+        id="result-turn"
+        turns={turns.map((row) => row.turn)}
+        index={index}
+        onTurn={onTurn}
+        label={current ? `${turn} / ${last}턴` : '턴 선택'}
+        inputLabel="결과 턴 선택"
+        valueText={current ? `${turn}턴` : '결과 없음'}
+        prevText="이전"
+        nextText="다음"
+        prevLabel="이전 턴"
+        nextLabel="다음 턴"
+      />
     </section>
   )
 }
