@@ -127,7 +127,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
   )
   const exp = run.experiment
   // 입력 중인 draft 대신 서버 설정 또는 제출 당시 스냅샷을 실행 조건으로 보여준다.
-  const config = exp ? { name: exp.name, ...exp.config } : run.submitted
+  const config = exp ? { name: exp.name, n_cities: exp.n_cities, ...exp.config } : run.submitted
   return (
     <TooltipProvider delayDuration={150}>
       <div className="a3-workspace">
@@ -420,7 +420,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
                       <h4>실행에 사용한 조건</h4>
                       <dl>
                         {runConfigFields.map((key) => {
-                          const val = (config as Partial<Record<ExperimentField, string | number | null>>)[key]
+                          const val = config[key]
                           return (
                             <div key={key}>
                               <dt>{fieldLabels[key]}</dt>

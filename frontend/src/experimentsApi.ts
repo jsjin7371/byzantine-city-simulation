@@ -17,6 +17,7 @@ export type Experiment = {
   name: string | null
   status: 'pending' | 'running' | 'completed' | 'failed'
   config: ExperimentConfig
+  n_cities: number
   completed_turns: number
   mean_accuracy: number | null
   error: string | null
@@ -25,11 +26,12 @@ export type Experiment = {
 }
 
 // 화면에서는 백분율(10%)을 입력받고, API에는 확률(0.1)을 보낸다.
-// 검증된 입력을 변환하며, 전체 도시 수 5개는 서버 설정이므로 요청에 포함하지 않는다.
+// 검증된 입력을 변환한다.
 export function experimentPayload(draft: ExperimentDraft) {
   return {
     name: draft.name.trim() || null,
     turns: Number(draft.turns),
+    n_cities: Number(draft.n_cities),
     byzantine_count: Number(draft.byzantine_count),
     sensor_error: Number(draft.sensor_error) / 100,
     drop_rate: Number(draft.drop_rate) / 100,
@@ -120,6 +122,7 @@ function validExperiment(value: unknown): value is Experiment {
     nullableText(value.name) &&
     ['pending', 'running', 'completed', 'failed'].includes(String(value.status)) &&
     validConfig(value.config) &&
+    integer(value.n_cities) &&
     integer(value.completed_turns) &&
     (value.mean_accuracy === null || numeric(value.mean_accuracy)) &&
     nullableText(value.error) &&
