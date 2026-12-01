@@ -213,12 +213,15 @@ const checks=[];const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  results.push(await (async () => {
   const rows = await (await page.request.get('http://127.0.0.1:8080/api/experiments?limit=50')).json();
   const completed = rows.filter(row => row.status === 'completed');
-  if (completed.length < 2) return { comparison: 'skipped: 완료된 실험 두 개가 필요합니다.' };
+  // 도시 비교 칸이 모두 채워지도록 도시 수가 같은 실험끼리 비교한다.
+  const pair = completed.map(a => [a, completed.find(b => b !== a && b.n_cities === a.n_cities)]).find(([, b]) => b);
+  if (!pair) return { comparison: 'skipped: 도시 수가 같은 완료 실험 두 개가 필요합니다.' };
+  const nodes = pair[0].n_cities + pair[1].n_cities;
   await page.goto('http://127.0.0.1:8080/?comparison-check=1#/compare'); await page.reload();
-  await page.locator('#compare-A').selectOption(String(completed[0].id));
-  await page.locator('#compare-B').selectOption(String(completed[1].id));
+  await page.locator('#compare-A').selectOption(String(pair[0].id));
+  await page.locator('#compare-B').selectOption(String(pair[1].id));
   await page.locator('.cp-chart').waitFor();
-  await page.waitForFunction(() => document.querySelectorAll('.cp-slot-network .rs-result-node').length === 10);
+  await page.waitForFunction(count => document.querySelectorAll('.cp-slot-network .rs-result-node').length === count, nodes);
   await page.getByRole('button', {name:'도시 2 상세 보기',exact:true}).first().click();
   if (await page.locator('.cp-slot-network .rs-result-node[aria-pressed=true]').count() !== 2) throw Error('A/B 도시 선택 불일치');
   await page.locator('.cp-chart g[role=button]').last().press('Enter');
@@ -234,28 +237,28 @@ const checks=[];const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   }));
   if (!cells.length || cells.some(cell => cell.marked !== cell.differs)) throw Error('A/B 차이 강조 불일치');
   // 한쪽에 없는 턴은 비교 대상이 아니므로 어떤 칸도 강조하지 않는다.
-  if (completed[0].config.turns !== completed[1].config.turns) {
+  if (pair[0].config.turns !== pair[1].config.turns) {
    await page.locator('.cp-chart g[role=button]').last().press('Enter');
    await page.waitForFunction(() => !document.querySelector('.cp-side-status [role=status]') && document.querySelectorAll('.cp-city-table .cp-cell-value[data-tone=muted]').length > 0);
    if (await page.locator('.cp-city-table td[data-different=true]').count() !== 0) throw Error('없는 턴을 차이로 강조함');
   }
   // 실제 턴 응답은 그대로 사용하고 한쪽의 통신 실패만 주입한다.
   await page.reload();
-  const failedPath=`**/api/experiments/${completed[1].id}/turns/1`;
+  const failedPath=`**/api/experiments/${pair[1].id}/turns/1`;
   await page.route(failedPath,route=>route.abort('failed'));
-  await page.locator('#compare-A').selectOption(String(completed[0].id));
-  await page.locator('#compare-B').selectOption(String(completed[1].id));
+  await page.locator('#compare-A').selectOption(String(pair[0].id));
+  await page.locator('#compare-B').selectOption(String(pair[1].id));
   await page.getByRole('button',{name:'B 다시 조회',exact:true}).waitFor();
-  if(await page.locator('.cp-slot-network').first().locator('.rs-result-node').count()!==5)throw Error('한쪽 오류가 다른 결과를 지움');
+  if(await page.locator('.cp-slot-network').first().locator('.rs-result-node').count()!==pair[0].n_cities)throw Error('한쪽 오류가 다른 결과를 지움');
   await page.unroute(failedPath);
   await page.getByRole('button',{name:'B 다시 조회',exact:true}).click();
-  await page.waitForFunction(()=>document.querySelectorAll('.cp-slot-network .rs-result-node').length===10);
+  await page.waitForFunction(count=>document.querySelectorAll('.cp-slot-network .rs-result-node').length===count,nodes);
   // 빠른 A/B 교체 후 양쪽 실험에 해당하는 1턴만 보여야 한다.
   await page.locator('#compare-A').selectOption('');
-  await page.locator('#compare-B').selectOption(String(completed[0].id));
-  await page.locator('#compare-A').selectOption(String(completed[1].id));
-  await page.waitForFunction(()=>document.querySelectorAll('.cp-slot-network .rs-network[data-turn="1"] .rs-result-node').length===10);
-  return { comparison: 'passed', ids: completed.slice(0,2).map(row => row.id) };
+  await page.locator('#compare-B').selectOption(String(pair[0].id));
+  await page.locator('#compare-A').selectOption(String(pair[1].id));
+  await page.waitForFunction(count=>document.querySelectorAll('.cp-slot-network .rs-network[data-turn="1"] .rs-result-node').length===count,nodes);
+  return { comparison: 'passed', ids: pair.map(row => row.id) };
  })());
  return results;
  } finally { await page.unroute("**/api/**"); await page.unroute("**/api/experiments?**"); }
