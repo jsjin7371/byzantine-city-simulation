@@ -288,7 +288,7 @@ God은 백엔드에서 다음 응답을 받아 실험 ID와 턴 번호가 요청
 
 마피아 게임은 God의 `POST /games`에서 `max_turns`를 받아 게임별로 저장합니다.
 생략하면 기존과 같이 7턴이며, 1~20의 정수만 허용합니다. 0·음수·21 이상·불리언·실수·문자열·null은 HTTP 422입니다.
-기존 `/run` 실험의 `turns`와는 별개이며 도시 수는 5개입니다.
+기존 `/run` 실험의 `turns`와는 별개입니다. 게임 도시 수는 `n_cities`로 설정합니다.
 
 다음은 God에 직접 보내는 5턴 게임 생성 요청입니다. Compose 내부 God 주소는 `http://god:8000`입니다.
 
@@ -307,6 +307,30 @@ Backend는 `max_turns`를 받아 God에 전달하고, Frontend는 `config.max_tu
 
 AI 시민 4명인 게임은 최대 `max_turns × 4`회 모델 판단을 요청하므로 기본 7턴은 28회, 상한 20턴은 80회입니다.
 발각 등으로 일찍 끝나면 요청 수가 줄어듭니다. 이 제한은 로그인·사용자별 할당량·외부 API 토큰 예산을 대신하지 않습니다.
+
+## 게임별 도시 수
+
+God `POST /games`의 `n_cities`는 기본 5, 정수 5~7입니다. bool·실수·문자열·null과 범위 밖 값은 HTTP 422로 거부합니다.
+마피아는 기존 1~2명이며 정상 시민은 `n_cities - mafia_count`명입니다. `max_turns`와 함께 설정할 수 있습니다.
+
+```json
+{"game_id": 10, "n_cities": 7, "mafia_count": 2, "max_turns": 7, "player": "bot", "citizen_type": "majority", "seed": 42}
+```
+
+생성·조회 응답의 `config.n_cities`에 설정값이 저장되며, 턴 결과의 `cities`에는 1번부터 해당 도시 수까지 포함됩니다.
+`ring`은 1번의 왼쪽이 마지막 도시이고, `all`은 자신을 제외한 모든 도시와 연결됩니다.
+고발 투표와 최종 승리의 과반 기준은 정상 시민 수의 절반 초과이며, 게임 정확도는 정상 시민만 계산합니다.
+기본 5개 도시에서는 기존 규칙과 난수 생성 순서를 유지합니다. 실제 LLM 출력의 seed 재현성은 보장하지 않습니다.
+
+고정 실행 모드에서는 실제 준비된 City 주소 `http://city-{i}:8000`와 `N_CITIES`가 요청 도시 수 이상이어야 합니다.
+`N_CITIES=5`에서 6·7개 요청은 HTTP 503입니다. `N_CITIES=7`이면 요청 도시만 판단에 사용하며 마피아 City에는 판단을 요청하지 않습니다.
+환경변수만 올려도 City가 자동 생성되지는 않습니다. 기본 Compose와 고정 Kubernetes 설정은 City 5개 구성을 유지합니다.
+동적 Kubernetes 모드도 현재는 5개만 생성하므로 6·7개 요청은 HTTP 503으로 거부합니다.
+입력 및 수용량 검증은 기존 게임 교체·동적 자원 생성·정리보다 먼저 수행합니다.
+
+Backend·Frontend의 `n_cities` 전달과 화면은 별도 연동이 필요합니다. 이론 실험실의 5개 도시·7턴 설정과 기존 봇 승률은 유지하며,
+도시 수가 다른 게임에 기존 통계를 그대로 적용하면 안 됩니다.
+AI 판단 요청 상한은 `(n_cities - mafia_count) × max_turns`입니다. 7개 도시·마피아 1명·20턴이면 최대 120회이며 외부 API 예산 제한을 대신하지 않습니다.
 
 ## 테스트 실행
 
@@ -330,6 +354,7 @@ python -m unittest discover -s engine/tests -p "test_*.py" -v
 | `test_city_broadcast.py` | City 메시지 전송 (누락·조작·비잔틴) |
 | `test_city_game.py` | City 게임 판단 |
 | `test_city_ai.py` | City AI 시민 (가짜 LLM) |
+| `test_god_city_count.py` | 가변 도시 수·수용량·투표·모의 LLM·정보 독립성 |
 | `test_god_simulation.py` | God 시뮬레이션 규칙 |
 | `test_god_validation.py` | God 실험 설정 검증 |
 | `test_god_service.py` | God 실행·장애 처리와 상태 조회 |

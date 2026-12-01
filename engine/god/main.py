@@ -44,9 +44,12 @@ def current_game(game_id):
 
 def start_game(body):
     global game
-    if N_CITIES != N:  # 게임은 도시 5개 고정 (7.1)
-        raise HttpError(503, f"game requires N_CITIES = {N}, got {N_CITIES}")
-    next_game = Game(*GameConfig.parse(body))
+    game_id, config = GameConfig.parse(body)
+    if city_pool is not None and config.n_cities != N:
+        raise HttpError(503, f"Kubernetes game mode currently supports {N} cities only")
+    if city_pool is None and config.n_cities > N_CITIES:
+        raise HttpError(503, f"game requires {config.n_cities} cities, but N_CITIES = {N_CITIES}")
+    next_game = Game(game_id, config)
     if city_pool is not None:
         game = None
         city_pool.start(next_game.game_id)
