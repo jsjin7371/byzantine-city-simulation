@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useId } from 'react'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 import { Badge } from './ui/badge'
-import { cityIds, clip, neighbours, pentagonPoints } from './networkGeometry'
+import { cityIds, clip, neighbours, pentagonPoints, spreadRadius } from './networkGeometry'
 
 type Selection = number | 'god'
 const idleText = '연결 구조 미리보기입니다. 이 화면은 연결 구조만 보여줍니다.'
@@ -116,7 +116,12 @@ export function NetworkCanvas({ count }: { count: number }) {
   }
   const origin = { x: size.width / 2, y: size.height / 2 + 8 }
   const radius = Math.min((size.height - 76) / 2, (size.width - 230) / 2, 274)
-  const points = pentagonPoints(origin, radius, count)
+  const points = pentagonPoints(
+    origin,
+    radius,
+    count,
+    spreadRadius(radius, size.width, size.nodeWidth, count),
+  )
   // 힌트는 God→도시, 메시지는 원형으로 연결된 양쪽 이웃 사이의 경로다.
   const messages = points.map((p, i) => ({
     start: clip(p, points[(i + 1) % count], size.nodeWidth / 2 + 5, size.nodeHeight / 2 + 5),

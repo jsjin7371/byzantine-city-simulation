@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useId } from 'react'
 import type { TurnDetail } from '../../experimentsApi'
 import { decisions, sends, truths } from './resultLabels'
-import { clip, neighbours, pentagonPoints } from '../networkGeometry'
+import { clip, neighbours, pentagonPoints, spreadRadius } from '../networkGeometry'
 import { onActivateKey } from '../../lib/keyboard'
 
 // 노드 크기(px). 연결선은 노드 테두리에서 조금 떨어진 곳에서 끝난다.
@@ -43,7 +43,12 @@ export function ResultNetwork({
   const radius = Math.max(80, Math.min((size.height - 70) / unitHeight, (size.width - 150) / unitWidth, 230))
   const nodeWidth = size.height < 300 ? 106 : 118
   const center = { x: size.width / 2, y: (size.height - radius * unitHeight) / 2 + radius }
-  const points = pentagonPoints(center, radius, count)
+  const points = pentagonPoints(
+    center,
+    radius,
+    count,
+    spreadRadius(radius, size.width, nodeWidth, count),
+  )
   const arrow = `url(#${markerId}-arrow)`
   // 선택 턴에 도시가 왼쪽·오른쪽 이웃에게 보낸 메시지의 전송 상태. 결과가 없으면 정상으로 그린다.
   const sendStatus = (sender: number, side: 'to_left' | 'to_right') =>
