@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
-import { citizenTypes, difficulties } from '../gameApi'
-import type { CitizenType, Difficulty } from '../gameApi'
+import { DEFAULT_TURNS, TURN_OPTIONS, citizenTypes, difficulties } from '../gameApi'
+import type { CitizenType, Difficulty, TurnChoice } from '../gameApi'
 import { onActivateKey } from '../lib/keyboard'
 import { SharedVillageDefs } from './SharedVillageDefs'
 import { DIFFICULTY_STATS } from './village'
@@ -14,6 +14,9 @@ const OPTION_SLOTS = [
 
 const DIFF_RX: Record<Difficulty, number> = { easy: 44, normal: 44, hard: 48 }
 const CITIZEN_RX: Record<CitizenType, number> = { majority: 46, wary: 44, ai: 42 }
+const TURN_RX: Record<TurnChoice, number> = { 5: 40, 7: 40, 10: 46 }
+// 날 수 표지판을 넣은 만큼 아래 쪽지·버튼을 내린다.
+const TURN_PLANK_SHIFT = 82
 
 // 손으로 쓱 둘러 그린 듯한 동그라미(약간 기울고 위쪽 끝이 살짝 겹치는 경로).
 function handCirclePath(rx: number, ry: number) {
@@ -484,22 +487,26 @@ function OptionPlank<T extends string>({
 export function GameStart({
   difficulty,
   citizenType,
+  turns,
   busy,
   error,
   headingRef,
   onDifficulty,
   onCitizenType,
+  onTurns,
   onStart,
   onTutorial,
   onLab,
 }: {
   difficulty: Difficulty
   citizenType: CitizenType
+  turns: TurnChoice
   busy: boolean
   error: string
   headingRef?: RefObject<HTMLHeadingElement | null>
   onDifficulty: (value: Difficulty) => void
   onCitizenType: (value: CitizenType) => void
+  onTurns: (value: TurnChoice) => void
   onStart: () => void
   onTutorial: () => void
   onLab: () => void
@@ -508,6 +515,7 @@ export function GameStart({
   const citizenKeys = Object.keys(citizenTypes) as CitizenType[]
   const diffRefs = useRef<(SVGGElement | null)[]>([])
   const citizenRefs = useRef<(SVGGElement | null)[]>([])
+  const turnRefs = useRef<(SVGGElement | null)[]>([])
   const hostRef = useRef<HTMLDivElement>(null)
   const helpBtnRef = useRef<SVGGElement>(null)
   const helpPopRef = useRef<HTMLDivElement>(null)
@@ -608,6 +616,7 @@ export function GameStart({
   }, [helpOpen])
 
   const diffItems = diffKeys.map((key) => ({ key, label: difficulties[key].label, rx: DIFF_RX[key] }))
+  const turnItems = TURN_OPTIONS.map((n) => ({ key: `${n}` as const, label: `${n}일`, rx: TURN_RX[n] }))
   const citizenItems = citizenKeys.map((key) => ({
     key,
     label: citizenTypes[key].label,
@@ -786,12 +795,12 @@ export function GameStart({
 
         {/* 선택 표지판 (난이도 / 주민) + 주민 설명 쪽지 3장 */}
         <g role="group" aria-label="게임 설정 표지판" transform="translate(0, 18)">
-          <ellipse cx="720" cy="596" rx="34" ry="8" fill="#2a3d1d" opacity="0.38" filter="url(#vs-rough)" />
+          <ellipse cx="720" cy={596 + TURN_PLANK_SHIFT} rx="34" ry="8" fill="#2a3d1d" opacity="0.38" filter="url(#vs-rough)" />
           <rect
             x="711"
             y="258"
             width="18"
-            height="340"
+            height={340 + TURN_PLANK_SHIFT}
             fill="#5a3d22"
             stroke="#3b2a1a"
             strokeWidth="2"
@@ -830,6 +839,16 @@ export function GameStart({
           />
           <OptionPlank
             y={354}
+            rotate={-0.3}
+            ariaLabel="한 판 길이"
+            label="날 수:"
+            items={turnItems}
+            value={`${turns}`}
+            onChange={(value) => onTurns(Number(value) as TurnChoice)}
+            optionRefs={turnRefs}
+          />
+          <OptionPlank
+            y={436}
             rotate={0.4}
             ariaLabel="주민 종류"
             label="주민:"
@@ -839,6 +858,7 @@ export function GameStart({
             optionRefs={citizenRefs}
           />
 
+          <g transform={`translate(0, ${TURN_PLANK_SHIFT})`}>
           {/* 표지판과 아래 쪽지 3장을 잇는 작은 끈 */}
           <g stroke="#5a3d22" strokeWidth="2" strokeDasharray="3 3" opacity="0.75" filter="url(#vs-rough-sm)" aria-hidden="true">
             <line x1="432" y1="420" x2="420" y2="449" />
@@ -900,11 +920,12 @@ export function GameStart({
               </g>
             )
           })}
+          </g>
         </g>
 
         {/* "마을로 들어가기" 큰 초록 나무 판자 버튼 */}
         <g
-          transform="translate(0, 18)"
+          transform={`translate(0, ${18 + TURN_PLANK_SHIFT})`}
           className={busy ? 'gs-enter is-busy' : 'vb-clickable gs-enter'}
           role="button"
           tabIndex={0}
@@ -962,7 +983,7 @@ export function GameStart({
 
         {/* "처음이라면? 튜토리얼" 나무 판자 버튼 */}
         <g
-          transform="translate(0, 18)"
+          transform={`translate(0, ${18 + TURN_PLANK_SHIFT})`}
           className={busy ? 'gs-tutorial is-busy' : 'vb-clickable gs-tutorial'}
           role="button"
           tabIndex={0}
@@ -1017,6 +1038,13 @@ export function GameStart({
             처음이라면? 튜토리얼
           </text>
         </g>
+
+        {/* 7일이 아닌 판 안내. 봇 승률은 7일 판에서만 측정되어 있다. */}
+        {turns !== DEFAULT_TURNS && (
+          <text x="720" y="884" fontSize="18" fontWeight="700" textAnchor="middle" className="vb-cream">
+            봇 비교는 {DEFAULT_TURNS}일 판만 있어요
+          </text>
+        )}
       </svg>
 
       {helpOpen && (

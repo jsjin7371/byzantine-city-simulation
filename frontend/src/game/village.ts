@@ -1,5 +1,8 @@
-import { SUSPICION, TOTAL_TURNS, claimTargets, difficulties, majority } from '../gameApi.ts'
+import { DEFAULT_TURNS, SUSPICION, claimTargets, difficulties, gameTurns, majority } from '../gameApi.ts'
 import type { Claim, Difficulty, GameState, Role, Truth, TurnResult } from '../gameApi.ts'
+
+// 이론 실험실 시나리오는 시드와 승률을 7일로 맞춰 두어서 한 판 길이를 바꾸지 않는다.
+const SCENARIO_TURNS = DEFAULT_TURNS
 
 // 엔진(engine/city/ai.py)이 AI 응답 실패 때 붙이는 접두어를 화면용 쉬운 문장으로 바꾼다. 오류 종류는 숨긴다.
 export const plainAiReason = (reason: string) =>
@@ -1148,7 +1151,7 @@ export function resultBaseline(
     const ending = won
       ? '이번엔 전략이 통했어요.'
       : state.end_reason === 'caught'
-        ? last && last.turn >= TOTAL_TURNS
+        ? last && last.turn >= gameTurns(state.config)
           ? '이번엔 마지막 밤 재판에 걸렸어요.'
           : '이번엔 재판에 걸려 일찍 끝났어요.'
         : '이번엔 주민들이 끝까지 버텨 냈어요.'
@@ -1217,7 +1220,7 @@ export function resultBaseline(
     }
   }
 
-  // 2. 15일 버텼지만 패배
+  // 2. 마지막 날까지 버텼지만 패배
   if (state.end_reason === 'turns_done') {
     return {
       lines: [
@@ -1882,8 +1885,8 @@ type GoalStep = {
 
 const betterWash = (a: OnOffWash, b: OnOffWash | null) => {
   if (!b) return true
-  const aHasTime = a.washDay < TOTAL_TURNS
-  const bHasTime = b.washDay < TOTAL_TURNS
+  const aHasTime = a.washDay < SCENARIO_TURNS
+  const bHasTime = b.washDay < SCENARIO_TURNS
   if (aHasTime !== bHasTime) return aHasTime
   return (
     Number(a.washSentLie) < Number(b.washSentLie) ||
@@ -2048,7 +2051,7 @@ export function ringVillageOutcomeNote(
   const last = history.at(-1)
   const lastDay = last?.turn ?? 0
   if (state.end_reason === 'caught') {
-    return lastDay >= TOTAL_TURNS
+    return lastDay >= SCENARIO_TURNS
       ? '마지막 밤 재판에 걸렸어요. 양옆 두 집의 의심도를 살피며 다시 해 보세요.'
       : '마지막 밤까지 가지 못했어요. 다시 할 때는 양옆 두 집의 의심도를 살피면서, 먼 두 집의 깃발이 어떻게 바뀌는지도 지켜보세요.'
   }
@@ -2110,7 +2113,7 @@ export function regainTrustOutcomeNote(
   const p = regainTrustProgress(state, history)
   const anyWash = p.refooled ?? p.washedActive ?? p.washedThenSpiked
   if (state.end_reason === 'caught') {
-    const baseHead = lastDay >= TOTAL_TURNS ? '마지막 밤 재판에 걸렸어요.' : '마지막 밤까지 가지 못했어요.'
+    const baseHead = lastDay >= SCENARIO_TURNS ? '마지막 밤 재판에 걸렸어요.' : '마지막 밤까지 가지 못했어요.'
     const head = p.refooled
       ? `${p.refooled.washDay}일째에 ${p.refooled.city}번 집 의심도를 낮추고 ${p.refooled.foolDay}일째에 다시 속이는 데까지는 성공했지만, ${baseHead}`
       : anyWash
@@ -2139,7 +2142,7 @@ export function regainTrustOutcomeNote(
         : `${d.city}번 집 의심도가 ${d.fromSus}에서 ${d.toSus}까지 내려갈 때 같은 쪽지만 보냈고, 마지막 밤 과반도 속이지 못했어요. 쪽지를 바꿔 의심도를 낮춰 보세요.`
     }
     const r = p.reached40
-    if (r.day >= TOTAL_TURNS) {
+    if (r.day >= SCENARIO_TURNS) {
       return won
         ? `판은 이겼지만, 마지막 ${r.day}일째에야 ${r.city}번 집 의심도가 ${r.sus}에 닿아 낮출 날이 남지 않았어요.${splitNote}`
         : `마지막 ${r.day}일째에야 ${r.city}번 집 의심도가 ${r.sus}에 닿아 낮출 날이 남지 않았고, 마지막 밤 과반도 속이지 못했어요.`
@@ -2149,9 +2152,9 @@ export function regainTrustOutcomeNote(
       : `${r.day}일째에 ${r.city}번 집 의심도가 처음 40 이상(${r.sus})이 됐지만 20 이하로 낮추지 못했고, 마지막 밤 과반도 속이지 못했어요.`
   }
   if (!p.refooled) {
-    if (p.washedActive && !(p.washedActive.washDay >= TOTAL_TURNS && p.washedThenSpiked)) {
+    if (p.washedActive && !(p.washedActive.washDay >= SCENARIO_TURNS && p.washedThenSpiked)) {
       const w = p.washedActive
-      if (w.washDay >= TOTAL_TURNS) {
+      if (w.washDay >= SCENARIO_TURNS) {
         return won
           ? `마지막 ${w.washDay}일째에 ${w.city}번 집 의심도를 ${w.toSus}까지 낮추고 판도 이겼지만, 그 뒤 다시 속일 날이 남지 않았어요.${splitNote}`
           : `마지막 ${w.washDay}일째에 ${w.city}번 집 의심도를 ${w.toSus}까지 낮췄지만, 그 뒤 다시 속일 날이 남지 않았고 마지막 밤 과반도 채우지 못했어요.`
@@ -2216,7 +2219,7 @@ export function stubbornAllyOutcomeNote(
   const lastDay = last?.turn ?? 0
   const trial = state.end_reason === 'caught' ? trialRecord(last) : null
   if (trial) {
-    const when = lastDay >= TOTAL_TURNS ? '마지막 밤 재판' : '재판'
+    const when = lastDay >= SCENARIO_TURNS ? '마지막 밤 재판' : '재판'
     const drawn = trial.drawn ? '(동점이라 추첨)' : ''
     const low =
       trial.sus < SUSPICION.threshold

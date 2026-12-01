@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FocusEvent, RefObject } from 'react'
 import { decisions } from '../components/results/resultLabels'
-import { SUSPICION, TOTAL_TURNS } from '../gameApi'
+import { SUSPICION, gameTurns } from '../gameApi'
 import type { Claim, GameState, TurnResult } from '../gameApi'
 import { onActivateKey } from '../lib/keyboard'
 import { SharedVillageDefs } from './SharedVillageDefs'
@@ -20,8 +20,6 @@ const TREES = [
 const STONES = [
   [380, 345], [398, 315], [430, 298], [470, 298], [502, 315], [520, 345], [502, 376], [470, 392], [430, 392], [398, 376],
 ]
-const CELL_STEP = Math.floor((654 - CELL_W) / Math.max(1, TOTAL_TURNS - 1))
-const cellX = (day: number) => 150 + CELL_STEP * (day - 1)
 
 // 목업 A3의 공용 그림 (거친 선 필터, 오두막, 깃발, 창문, 말)
 function Defs() {
@@ -192,38 +190,42 @@ function Sky({ danger, highlighted = false }: { danger: boolean; highlighted?: b
   )
 }
 
-// 달력 트랙. 지난 날은 짙게, 말은 오늘(끝났으면 마지막 날)에 선다.
-function Calendar({ turn, over }: { turn: number; over: boolean }) {
-  const day = over ? turn : Math.min(turn + 1, TOTAL_TURNS)
-  const left = TOTAL_TURNS - turn
-  const px = cellX(day) + CELL_W / 2
-  const lastCx = cellX(TOTAL_TURNS) + CELL_W / 2
+// 달력 트랙. 지난 날은 짙게, 말은 오늘(끝났으면 마지막 날)에 선다. 칸 간격은 한 판 길이(total)에 맞춘다.
+function Calendar({ turn, over, total }: { turn: number; over: boolean; total: number }) {
+  const step = Math.floor((654 - CELL_W) / Math.max(1, total - 1))
+  // 날이 많아 칸 간격이 좁아지면 칸 너비도 줄여 서로 겹치지 않게 한다 (18일부터).
+  const cellW = Math.min(CELL_W, step - 4)
+  const cellX = (d: number) => 150 + step * (d - 1)
+  const day = over ? turn : Math.min(turn + 1, total)
+  const left = total - turn
+  const px = cellX(day) + cellW / 2
+  const lastCx = cellX(total) + cellW / 2
   return (
-    <g role="img" aria-label={`달력: 마지막 밤 D-${left}, ${day}/${TOTAL_TURNS}일`}>
+    <g role="img" aria-label={`달력: 마지막 밤 D-${left}, ${day}/${total}일`}>
       <rect x="0" y="598" width="900" height="62" fill="#7a5530" />
       <rect x="0" y="598" width="900" height="62" filter="url(#vb-grain)" />
       <text x="30" y="620" fontSize="14" fontWeight="700" className="vb-light">
         마지막 밤
       </text>
       <g filter="url(#vb-rough)" stroke="#4a3119" strokeWidth="1.5">
-        {Array.from({ length: TOTAL_TURNS }, (_, i) => i + 1).map((d) => (
+        {Array.from({ length: total }, (_, i) => i + 1).map((d) => (
           <rect
             key={d}
             x={cellX(d)}
             y="610"
-            width={CELL_W}
+            width={cellW}
             height={CELL_W}
             rx="4"
-            fill={d === TOTAL_TURNS ? '#8fa0a8' : d <= turn ? '#b99662' : '#ecd9aa'}
+            fill={d === total ? '#8fa0a8' : d <= turn ? '#b99662' : '#ecd9aa'}
           />
         ))}
         <path d={`M${lastCx} 629 m0 -1 a3 3 0 1 1 3 3 a7 7 0 1 1 -7 -7 a11 11 0 0 1 11 11`} fill="none" stroke="#2c3d4f" strokeWidth="2.4" strokeLinecap="round" />
       </g>
       <g fontSize="13.5" fontWeight="700" textAnchor="middle" className="vb-cal-num" aria-hidden>
-        {Array.from({ length: TOTAL_TURNS - 1 }, (_, i) => i + 1)
+        {Array.from({ length: total - 1 }, (_, i) => i + 1)
           .filter((d) => d !== day)
           .map((d) => (
-            <text key={d} x={cellX(d) + CELL_W / 2} y="642">
+            <text key={d} x={cellX(d) + cellW / 2} y="642">
               {d}
             </text>
           ))}
@@ -237,7 +239,7 @@ function Calendar({ turn, over }: { turn: number; over: boolean }) {
         D-{left}
       </text>
       <text x="852" y="642" fontSize="14" fontWeight="700" textAnchor="middle" className="vb-light" aria-hidden>
-        {day}/{TOTAL_TURNS}일
+        {day}/{total}일
       </text>
     </g>
   )
@@ -1280,7 +1282,7 @@ export function VillageBoard({
     >
       <Defs />
       <Ground ring={state.config.connection === 'ring' || state.config.share_mode === 'all'} />
-      <Calendar turn={turn} over={!night && (result?.game_over ?? false)} />
+      <Calendar turn={turn} over={!night && (result?.game_over ?? false)} total={gameTurns(state.config)} />
       <BoardLegend />
       <Sky danger={state.truth === 'danger'} highlighted={highlight === 'sky'} />
       {night && <rect className="vb-night" width="900" height="598" />}

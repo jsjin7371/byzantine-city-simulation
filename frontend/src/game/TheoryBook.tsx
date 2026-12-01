@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useRef } from 'react'
 import type { ComponentType } from 'react'
-import { THEORY_TOPICS } from './theoryBook'
+import { THEORY_TOPICS } from './theoryData'
 import type { TopicKey } from './village'
 
 // 도해는 책을 열 때만 내려받는다. 내려받기에 실패해도 화면 전체가 죽지 않게 도해만 비운다.

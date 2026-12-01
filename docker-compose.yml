@@ -22,6 +22,7 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    networks: [web]
 
   god:
     build:
@@ -30,6 +31,7 @@ services:
     environment:
       N_CITIES: 5
     depends_on: [city-1, city-2, city-3, city-4, city-5]
+    networks: [engine, default]
 
   # *city는 city라는 이름의 앵커를 참조하여, 각 city 서비스에 공통 설정을 적용
   city-1: { <<: *city, environment: { <<: *llm, CITY_ID: 1 } } 
@@ -41,6 +43,7 @@ services:
   # ---------- 백엔드 (API + DB) ----------
   mysql:
     image: mysql:8.4
+    networks: [db]
     environment:
       MYSQL_DATABASE: byzantine
       MYSQL_USER: ${MYSQL_USER:-byzantine}
@@ -57,6 +60,7 @@ services:
       retries: 20
 
   api:
+    networks: [web, db, engine]
     build:
       context: ./backend
     environment:
@@ -77,3 +81,12 @@ services:
 
 volumes:
   mysql-data:
+
+networks:
+  web: {}
+  db:
+    internal: true
+  engine:
+    internal: true
+  # City와 God의 기본 세그먼트. 확장 City도 자동 참여하며 LLM 외부 접속을 허용한다.
+  default: {}

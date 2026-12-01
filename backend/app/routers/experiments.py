@@ -85,8 +85,12 @@ def create_experiment(
     db: Session = Depends(get_db),
 ):
     settings = request.app.state.settings
-    if body.byzantine_count > settings.n_cities:
-        raise HTTPException(422, f"byzantine_count must be at most {settings.n_cities} (n_cities={settings.n_cities})")
+    # 도시 수를 고르지 않으면 서버 설정값을 쓰고, 띄워 둔 City 수보다 많이 고를 수는 없다
+    n_cities = body.n_cities or settings.n_cities
+    if n_cities > settings.n_cities:
+        raise HTTPException(422, f"n_cities must be at most {settings.n_cities}")
+    if body.byzantine_count > n_cities:
+        raise HTTPException(422, f"byzantine_count must be at most {n_cities} (n_cities={n_cities})")
 
     with _create_lock:
         # God은 실험을 한 번에 하나만 돌리므로, 실행 중이면 대기열 없이 거절한다 (11/6 회의 결정)
@@ -99,7 +103,7 @@ def create_experiment(
                 status.HTTP_409_CONFLICT, f"이미 실행 중인 실험(#{active})이 있습니다. 끝난 뒤 다시 실행해 주세요."
             )
 
-        exp = Experiment(**body.model_dump(), status=Status.PENDING, n_cities=settings.n_cities)
+        exp = Experiment(**body.model_dump(exclude={"n_cities"}), status=Status.PENDING, n_cities=n_cities)
         db.add(exp)
         db.commit()
         db.refresh(exp)

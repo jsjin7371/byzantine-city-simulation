@@ -10,7 +10,7 @@ import {
   THEORY_TOPICS,
   condorcetMajorityProb,
   onOffTrajectory,
-} from '../src/game/theoryBook.ts'
+} from '../src/game/theoryData.ts'
 import { difficulties } from '../src/gameApi.ts'
 
 const config = { connection: 'all', citizen_type: 'wary', memory: 'turn', share_mode: 'pairs', share_pairs: 1, mafia_count: 2, player: 'human', sensor_error: 0.4, seed: 1 }
@@ -865,10 +865,10 @@ test('resultBaseline covers all 7 cases, links byz/ring, and never exposes 3f+1 
   assert.match(bWin.lines.join(' '), /2일째부터 과반의 마음을 돌려 놓았어요/)
   assert.doesNotMatch(bWin.lines.join(' '), /4집의 마음/)
 
-  // 2. 15일 버텼지만 패배
+  // 2. 마지막 날까지 버텼지만 패배
   const bTurnsLoss = resultBaseline(
     soloState({ outcome: 'loss', end_reason: 'turns_done' }),
-    [makeDay(15, [cRow(1, 'danger', 'stay', true), cRow(2, 'danger', 'stay', true), cRow(4, 'danger', 'stay', true), cRow(5, 'safe', 'stay', false)])],
+    [makeDay(7, [cRow(1, 'danger', 'stay', true), cRow(2, 'danger', 'stay', true), cRow(4, 'danger', 'stay', true), cRow(5, 'safe', 'stay', false)])],
   )
   assert.match(bTurnsLoss.lines.join(' '), /끝까지 정체는 숨겼어요/)
 
@@ -2530,4 +2530,25 @@ test('stubbornAllyOutcomeNote appends majority vote rule only when suspicion rea
   // 둘 다 60 미만(동료가 더 높아도 40 < 60 포함) → 지목 규칙 안 붙임
   assert.ok(!stubbornAllyOutcomeNote(allyState('win'), [t(7, [c(1, 20, 40)])]).includes(rule))
   assert.ok(!stubbornAllyOutcomeNote(allyState('loss'), [t(7, [c(1, 40, 40, true)])]).includes(rule))
+})
+
+test('resultBaseline judges the last night by the game length (max_turns)', () => {
+  const ringCaughtOn = (day, maxTurns) =>
+    resultBaseline(
+      soloState({ config: { ...soloConfig, connection: 'ring', max_turns: maxTurns }, outcome: 'loss', end_reason: 'caught' }),
+      [
+        {
+          turn: day,
+          cities: [{ city: 1, role: 'citizen', hint: 'danger', received: { 3: msg('stay') }, decision: 'evacuate', correct: true, suspicion: { 3: 20 }, reason: null }],
+          sharing: [],
+          vote: { ballots: { 1: 3, 2: 3, 4: 3 }, accused: 3, caught: true },
+        },
+      ],
+    ).lines.join(' ')
+  // 5일 판의 5일째 재판은 마지막 밤, 10일 판의 7일째 재판은 일찍 끝난 판이다.
+  assert.match(ringCaughtOn(5, 5), /이번엔 마지막 밤 재판에 걸렸어요/)
+  assert.match(ringCaughtOn(7, 10), /이번엔 재판에 걸려 일찍 끝났어요/)
+  assert.match(ringCaughtOn(10, 10), /이번엔 마지막 밤 재판에 걸렸어요/)
+  // max_turns가 없는 옛 기록은 7일 판으로 본다.
+  assert.match(ringCaughtOn(7, undefined), /이번엔 마지막 밤 재판에 걸렸어요/)
 })

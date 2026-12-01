@@ -1,0 +1,51 @@
+name: Frontend Test
+
+# 프론트엔드 코드가 바뀌면 린트, 타입 검사, 테스트, 빌드를 실행
+# Node·pnpm 버전은 frontend/Dockerfile과 같게 맞춤
+# 의존성 설치가 성공했다면 앞 검사가 실패해도 나머지 검사를 끝까지 실행
+
+on:
+  pull_request:
+    branches: [develop, "release/**", main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend_test.yml"
+  push:
+    branches: [develop]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend_test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: pnpm 설치
+        run: npm install --global pnpm@11.25.0
+      - name: 의존성 설치
+        id: install
+        run: pnpm install --frozen-lockfile
+      - name: 린트 (oxlint)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm lint
+      - name: 타입 검사 (tsc)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm typecheck
+      - name: 테스트
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test
+      - name: 빌드
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm build
+        

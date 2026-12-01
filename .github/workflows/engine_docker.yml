@@ -26,6 +26,7 @@ jobs:
         run: |
           docker compose version
           docker compose config --quiet
+          python engine/tests/compose_network_check.py
 
       - name: 엔진 이미지 빌드
         run: docker compose build god city-1
