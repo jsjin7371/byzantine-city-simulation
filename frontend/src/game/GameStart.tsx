@@ -46,6 +46,7 @@ type RoleCardSpec = {
   tagX: number
   tagSize: number
   lines: [string, string]
+  ariaLabel: string
 }
 
 const ROLE_CARDS: RoleCardSpec[] = [
@@ -62,6 +63,7 @@ const ROLE_CARDS: RoleCardSpec[] = [
     tagX: 402,
     tagSize: 17,
     lines: ['관측과 받은 쪽지 중 많은 쪽을 따라요.', '아무도 의심하지 않아 재판이 없어요.'],
+    ariaLabel: '다수결 주민 선택 (입문용): 관측과 받은 쪽지 중 많은 쪽을 따라요. 아무도 의심하지 않아 재판이 없어요.',
   },
   {
     key: 'wary',
@@ -76,6 +78,7 @@ const ROLE_CARDS: RoleCardSpec[] = [
     tagX: 683,
     tagSize: 17,
     lines: ['관측과 내 쪽지가 다르거나 엇갈리면', '의심도가 쌓여 광장 재판이 열려요.'],
+    ariaLabel: '눈치 주민 선택 (기본): 관측과 내 쪽지가 다르거나 엇갈리면 의심도가 쌓여 광장 재판이 열려요.',
   },
   {
     key: 'ai',
@@ -90,19 +93,9 @@ const ROLE_CARDS: RoleCardSpec[] = [
     tagX: 960,
     tagSize: 15.5,
     lines: ['상황을 살피며 스스로 판단해요 (AI)', '의심 많은 주민, 잘 믿는 주민이 섞여요.'],
+    ariaLabel: 'AI 주민 선택 (연결 안 되면 눈치로): 상황을 살피며 스스로 판단해요 (AI). 의심 많은 주민, 잘 믿는 주민이 섞여요.',
   },
 ]
-
-// 예: '눈치 주민 선택 (기본): 설명 두 줄'. AI 카드만 첫 줄 끝에 마침표를 붙인다.
-function roleAriaLabel({ key, tag, lines: [first, second] }: RoleCardSpec) {
-  return `${citizenTypes[key].label} 주민 선택 (${tag.slice(2)}): ${first}${key === 'ai' ? '.' : ''} ${second}`
-}
-
-// 난이도 설명 표의 봇 승률 열. term은 글자 노드가 나뉘지 않게 통째로 둔다(나뉘면 글자가 미세하게 밀린다).
-const BOT_COLUMNS = [
-  { key: 'wary', term: '(눈치 주민' },
-  { key: 'majority', term: '(다수결 주민' },
-] as const
 
 const BACK_TREES: [number, number, number][] = [
   [88, 370, 0.85], [148, 355, 0.75], [222, 378, 0.78], [382, 392, 0.72],
@@ -696,10 +689,12 @@ export function GameStart({
 
   const diffItems = diffKeys.map((key) => ({ key, label: difficulties[key].label, rx: DIFF_RX[key] }))
   const turnItems = TURN_OPTIONS.map((n) => ({ key: `${n}` as const, label: `${n}일`, rx: TURN_RX[n] }))
-  const citizenItems = citizenKeys.map((key) => {
-    const card = ROLE_CARDS.find((c) => c.key === key)
-    return { key, label: citizenTypes[key].label, rx: CITIZEN_RX[key], ariaLabel: card && roleAriaLabel(card) }
-  })
+  const citizenItems = citizenKeys.map((key) => ({
+    key,
+    label: citizenTypes[key].label,
+    rx: CITIZEN_RX[key],
+    ariaLabel: ROLE_CARDS.find((c) => c.key === key)?.ariaLabel,
+  }))
 
   return (
     <div ref={hostRef} className="gm-workspace gm-start">
@@ -1044,16 +1039,16 @@ export function GameStart({
                 <tr>
                   <th scope="col">난이도</th>
                   <th scope="col">잘못 볼 확률</th>
-                  {BOT_COLUMNS.map(({ key, term }) => (
-                    <th key={key} scope="col" className={citizenType === key ? 'is-active-col' : undefined}>
-                      봇 승률
-                      <br />
-                      <span className="gs-diff-term">
-                        {term}
-                        {citizenType === key ? ' · 선택' : ''})
-                      </span>
-                    </th>
-                  ))}
+                  <th scope="col" className={citizenType === 'wary' ? 'is-active-col' : undefined}>
+                    봇 승률
+                    <br />
+                    <span className="gs-diff-term">(눈치 주민{citizenType === 'wary' ? ' · 선택' : ''})</span>
+                  </th>
+                  <th scope="col" className={citizenType === 'majority' ? 'is-active-col' : undefined}>
+                    봇 승률
+                    <br />
+                    <span className="gs-diff-term">(다수결 주민{citizenType === 'majority' ? ' · 선택' : ''})</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -1064,11 +1059,10 @@ export function GameStart({
                       {difficulty === row.key && <span className="gs-diff-cur-tag"> (현재)</span>}
                     </th>
                     <td>{row.errorPct}%</td>
-                    {BOT_COLUMNS.map(({ key }) => (
-                      <td key={key} className={citizenType === key ? 'is-active-col' : undefined}>
-                        {row[`${key}BotWinPct`]}%
-                      </td>
-                    ))}
+                    <td className={citizenType === 'wary' ? 'is-active-col' : undefined}>{row.waryBotWinPct}%</td>
+                    <td className={citizenType === 'majority' ? 'is-active-col' : undefined}>
+                      {row.majorityBotWinPct}%
+                    </td>
                   </tr>
                 ))}
               </tbody>
