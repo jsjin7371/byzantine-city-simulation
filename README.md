@@ -24,6 +24,8 @@
 
 <img width="912" height="732" alt="byzantine-city-architecture" src="https://github.com/user-attachments/assets/e106ffd2-2a69-47b4-9cba-c8f2b469e7cc" />
 
+그림은 기본 구성(City 5개)의 실험 흐름입니다. 게임 흐름과 네트워크 구분은 아래에 있습니다.
+
 
 1. 화면에서 실험을 만들면 api가 설정을 DB에 저장하고 God에 `/run`을 보냅니다.
 2. God은 정답과 비잔틴 도시를 정하고, 매 턴 실험에서 고른 수(기본 5개)의 City에 힌트와 이웃 메시지를 보냅니다. City끼리는 직접 통신하지 않고 God이 메시지를 중계합니다.
