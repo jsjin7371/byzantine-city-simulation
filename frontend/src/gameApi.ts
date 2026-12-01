@@ -1,3 +1,4 @@
+import { neighbours } from './components/networkGeometry.ts'
 import { request } from './experimentsApi.ts'
 
 // docs/spec.md 7절(마피아 게임) 형식을 그대로 쓴다. 도시 id는 JSON 키일 때 문자열, 값일 때 정수.
@@ -90,8 +91,7 @@ export const citizenTypes: Record<CitizenType, { label: string }> = {
 
 // 플레이어가 주장을 보내야 하는 시민: 플레이어와 이웃인 시민 전부 (7.8 claims 키).
 export function claimTargets(state: Pick<GameState, 'config' | 'roles' | 'player_city'>): number[] {
-  const p = state.player_city
-  const ring = [((p + 3) % 5) + 1, (p % 5) + 1]
+  const ring = Object.values(neighbours(state.player_city, 5))
   return [1, 2, 3, 4, 5].filter(
     (city) =>
       state.roles[city] === 'citizen' && (state.config.connection === 'all' || ring.includes(city)),

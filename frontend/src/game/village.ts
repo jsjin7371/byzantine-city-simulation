@@ -1,3 +1,4 @@
+import { neighbours } from '../components/networkGeometry.ts'
 import { DEFAULT_TURNS, SUSPICION, claimTargets, difficulties, gameTurns, majority } from '../gameApi.ts'
 import type { Claim, Difficulty, GameState, Role, Truth, TurnResult } from '../gameApi.ts'
 
@@ -382,7 +383,7 @@ export function tonightVotes(
   }
   const neighbors = (
     state.config.connection === 'ring'
-      ? [((targetCity + 3) % 5) + 1, (targetCity % 5) + 1]
+      ? Object.values(neighbours(targetCity, 5))
       : [1, 2, 3, 4, 5].filter((c) => c !== targetCity)
   ).sort((a, b) => Number(state.roles[b] === 'player') - Number(state.roles[a] === 'player') || a - b)
   const byCity = new Map(houses.map((h) => [h.city, h]))
@@ -657,7 +658,7 @@ export function scaleVoteSummary(
   return `${city}번 집 속마음 저울: 대피 쪽 무게 ${evac}, 잔류 쪽 무게 ${stay}. ${verdict}.`
 }
 
-const saw = { danger: '태풍', safe: '맑음' } as const
+export const saw = { danger: '태풍', safe: '맑음' } as const
 const said = { evacuate: '대피', stay: '잔류' } as const
 
 const AGREE_LINES = [
@@ -1113,6 +1114,14 @@ function trialRecord(turn: Pick<TurnResult, 'cities' | 'vote'> | undefined) {
 
 // 출발선 문장 (목업 "검토용 7가지" 표 기준). 화면 겉면에는 수식을 쓰지 않는다.
 // 시나리오 판(scenarioTopic 지정)에서는 "이론으로" 링크와 부제를 해당 시나리오 이론 주제에 맞춘다.
+// accused 집을 지목한 집 번호 (오름차순).
+function votersFor(ballots: Record<string, number>, accused: number | null): number[] {
+  return Object.entries(ballots)
+    .filter(([, to]) => to === accused)
+    .map(([from]) => Number(from))
+    .sort((a, b) => a - b)
+}
+
 export function resultBaseline(
   state: Pick<GameState, 'config' | 'roles' | 'player_city' | 'truth' | 'outcome' | 'end_reason'>,
   history: Pick<TurnResult, 'turn' | 'cities' | 'vote'>[],
@@ -1122,7 +1131,7 @@ export function resultBaseline(
   const f = state.config.mafia_count
   const citizens = Object.values(state.roles).filter((r) => r === 'citizen').length
   const need = majority(citizens)
-  const won = state.outcome === 'win' || state.outcome === 'perfect_win'
+  const won = isWin(state.outcome)
   const last = history.at(-1)
   const link =
     (scenarioTopic && SCENARIO_THEORY_LINKS[scenarioTopic]) ||
@@ -1263,10 +1272,7 @@ export function resultDecisive(
         `그날 쪽지 비교에서 모순이 드러났고, 이어진 재판${opened ? `(${opened})` : ''}에서 지목됐어요${tie ? ` (${tie})` : ''}.`,
       ]
     }
-    const voters = Object.entries(last.vote.ballots)
-      .filter(([, to]) => to === last.vote!.accused)
-      .map(([from]) => Number(from))
-      .sort((a, b) => a - b)
+    const voters = votersFor(last.vote.ballots, last.vote.accused)
     const who = last.vote.accused === me ? '나를' : `동료 ${last.vote.accused}번을`
     return [
       `${day}일째 재판${opened ? `(${opened})` : ''}에서 ${formatHouseGroup(voters)}이 ${who} 마피아로 지목했어요 (${voters.length}표, 과반 ${need}표${tie ? `, ${tie}` : ''}).`,
@@ -1506,6 +1512,14 @@ function detectDeceptionDropMoment(
   return { day: t.turn, text: parts.join('. ') }
 }
 
+// 날마다 target 집에 대한 시민들의 최고 의심도. 값이 하나도 없는 날은 null.
+function peaksOf(history: Pick<TurnResult, 'cities'>[], target: number): (number | null)[] {
+  return history.map((t) => {
+    const values = t.cities.map((c) => c.suspicion?.[target]).filter((v): v is number => v != null)
+    return values.length ? Math.max(...values) : null
+  })
+}
+
 export function gameSummary(
   state: Pick<GameState, 'player_city' | 'roles' | 'config' | 'truth' | 'outcome' | 'end_reason'>,
   history: Pick<TurnResult, 'turn' | 'cities' | 'sharing' | 'vote'>[],
@@ -1517,17 +1531,8 @@ export function gameSummary(
   const citizens = Object.values(state.roles).filter((r) => r === 'citizen').length
   const need = majority(citizens)
   const deceived = resultDeceived(history)
-  const peaks = history.map((t) => {
-    const values = t.cities.map((c) => c.suspicion?.[me]).filter((v): v is number => v != null)
-    return values.length ? Math.max(...values) : null
-  })
-  const colleaguePeaks =
-    scenarioTopic === 'zealot' && col != null
-      ? history.map((t) => {
-          const values = t.cities.map((c) => c.suspicion?.[col]).filter((v): v is number => v != null)
-          return values.length ? Math.max(...values) : null
-        })
-      : null
+  const peaks = peaksOf(history, me)
+  const colleaguePeaks = scenarioTopic === 'zealot' && col != null ? peaksOf(history, col) : null
   const vote = state.end_reason === 'caught' ? last?.vote : null
   const day = last?.turn ?? 0
   const headline = vote
@@ -1573,10 +1578,7 @@ export function gameSummary(
   }
 
   if (vote) {
-    const voters = Object.entries(vote.ballots)
-      .filter(([, to]) => to === vote.accused)
-      .map(([from]) => Number(from))
-      .sort((a, b) => a - b)
+    const voters = votersFor(vote.ballots, vote.accused)
     const who = vote.accused === me ? '나를' : `동료 ${vote.accused}번을`
     const opened = trialOpenPhrase(state, last, 'mod')
     const tie = trialTieNote(last)
@@ -1849,7 +1851,7 @@ function playerContradictionTurns<T extends Pick<TurnResult, 'turn' | 'sharing'>
 const REGAIN_PEAK = 40
 const REGAIN_LOW = 20
 
-const isWin = (outcome: GameState['outcome']) => outcome === 'win' || outcome === 'perfect_win'
+export const isWin = (outcome: GameState['outcome']) => outcome === 'win' || outcome === 'perfect_win'
 
 type OnOffWash = {
   city: number
@@ -2068,14 +2070,11 @@ export function ringVillageOutcomeNote(
   const hintOk = farWrong.filter((c) => c.hint === state.truth)
   const hintBad = farWrong.filter((c) => c.hint != null && c.hint !== state.truth)
   const suffix = won ? '' : ' 틀린 주민은 모두 합쳐 3명에 못 미쳤어요.'
-  if (hintOk.length > 0 && hintBad.length > 0) {
-    const okNames = formatHouseGroup(hintOk.map((c) => c.city))
-    const badNames = formatHouseGroup(hintBad.map((c) => c.city))
-    return `마지막 밤, 먼 ${okNames}은 하늘을 바로 보고도 이웃 쪽지를 따라 틀렸어요. ${badNames}은 그날 하늘도 잘못 보고 틀렸어요.${suffix}`
-  }
   if (hintOk.length > 0) {
     const okNames = formatHouseGroup(hintOk.map((c) => c.city))
-    return `마지막 밤, 먼 ${okNames}은 하늘을 바로 보고도 이웃 쪽지를 따라 틀렸어요.${suffix}`
+    const bad =
+      hintBad.length > 0 ? ` ${formatHouseGroup(hintBad.map((c) => c.city))}은 그날 하늘도 잘못 보고 틀렸어요.` : ''
+    return `마지막 밤, 먼 ${okNames}은 하늘을 바로 보고도 이웃 쪽지를 따라 틀렸어요.${bad}${suffix}`
   }
   const names = formatHouseGroup(farWrong.map((c) => c.city))
   const subj = farWrong.length > 1 ? '이 집들은' : '이 집은'

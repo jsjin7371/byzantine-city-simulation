@@ -5,7 +5,7 @@ import { DEFAULT_TURNS, SUSPICION, endReasonLabels, gameTurns, outcomeLabels } f
 import type { GameState, TurnResult } from '../gameApi'
 import { BookLink, TheoryBook } from './TheoryBook'
 import { THEORY_TOPICS } from './theoryData'
-import { TAG_LABELS, gameSummary } from './village'
+import { TAG_LABELS, gameSummary, isWin } from './village'
 import type { ChartPin, TagKey, TopicKey } from './village'
 
 function TacticPopover({
@@ -377,7 +377,7 @@ export function GameResult({
   children?: ReactNode
 }) {
   const s = gameSummary(state, history, scenarioTopic)
-  const won = state.outcome === 'win' || state.outcome === 'perfect_win'
+  const won = isWin(state.outcome)
   const stampText = state.outcome ? outcomeLabels[state.outcome] : '종료'
   const subParts = [
     state.end_reason ? `끝난 이유: ${endReasonLabels[state.end_reason]}` : null,
