@@ -47,7 +47,8 @@ export function ResultNetwork({
     center,
     radius,
     count,
-    spreadRadius(radius, size.width, nodeWidth, count),
+    // 4개는 좌우 도시가 정확히 옆에 놓여, 좁은 화면에서 God 상자를 덮지 않게 가로로 벌린다.
+    count === 4 ? Math.max(radius, nodeWidth) : spreadRadius(radius, size.width, nodeWidth, count),
   )
   const arrow = `url(#${markerId}-arrow)`
   // 선택 턴에 도시가 왼쪽·오른쪽 이웃에게 보낸 메시지의 전송 상태. 결과가 없으면 정상으로 그린다.

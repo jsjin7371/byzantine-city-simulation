@@ -115,7 +115,8 @@ export function NetworkCanvas({ count }: { count: number }) {
     setPlaying(true)
   }
   const origin = { x: size.width / 2, y: size.height / 2 + 8 }
-  const radius = Math.min((size.height - 76) / 2, (size.width - 230) / 2, 274)
+  // 짝수는 맨 아래에도 꼭짓점이 있어 상자가 테두리를 넘지 않게 여유를 더 둔다.
+  const radius = Math.min((size.height - (count % 2 ? 76 : 86)) / 2, (size.width - 230) / 2, 274)
   const points = pentagonPoints(
     origin,
     radius,
