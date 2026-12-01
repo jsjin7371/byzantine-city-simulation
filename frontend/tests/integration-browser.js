@@ -7,7 +7,7 @@ async page => {
   page.on('pageerror', error => errors.push(String(error)));
   let scenario = 'hold', posts = 0, gets = 0, payload;
   const config = {turns:10, byzantine_count:1, sensor_error:.1, drop_rate:0, flip_rate:0, seed:null};
-  const exp = (status='running', done=4) => ({id:73, name:null, status, config, completed_turns:done, mean_accuracy:status==='completed'?.8:null, error:status==='failed'?'도시 3과 연결이 끊겨 실험이 중단되었습니다. (상세: ConnectionRefused)':null});
+  const exp = (status='running', done=4) => ({id:73, name:null, status, n_cities:5, config, completed_turns:done, mean_accuracy:status==='completed'?.8:null, error:status==='failed'?'도시 3과 연결이 끊겨 실험이 중단되었습니다. (상세: ConnectionRefused)':null});
   await page.route('**/api/**', async route => {
     const request = route.request();
     if(request.method()==='POST') {
