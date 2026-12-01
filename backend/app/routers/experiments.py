@@ -86,11 +86,16 @@ def create_experiment(
 ):
     settings = request.app.state.settings
     # 도시 수를 고르지 않으면 서버 설정값을 쓰고, 띄워 둔 City 수보다 많이 고를 수는 없다
+    # 프론트가 detail을 그대로 보여 주므로 사용자에게 보일 한국어 문장으로 쓴다
     n_cities = body.n_cities or settings.n_cities
     if n_cities > settings.n_cities:
-        raise HTTPException(422, f"n_cities must be at most {settings.n_cities}")
+        raise HTTPException(
+            422,
+            f"이 서버는 City를 {settings.n_cities}개까지 띄워 두어 도시 수는 {settings.n_cities}개 이하로 골라 주세요. "
+            "도시를 더 늘리려면 City를 더 띄운 구성(예: deploy/docker-compose.cities-7.yml)에서 실행해 주세요.",
+        )
     if body.byzantine_count > n_cities:
-        raise HTTPException(422, f"byzantine_count must be at most {n_cities} (n_cities={n_cities})")
+        raise HTTPException(422, f"비잔틴 도시 수는 도시 수({n_cities}개) 이하로 입력해 주세요.")
 
     with _create_lock:
         # God은 실험을 한 번에 하나만 돌리므로, 실행 중이면 대기열 없이 거절한다 (11/6 회의 결정)
