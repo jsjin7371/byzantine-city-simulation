@@ -1,10 +1,11 @@
-import { request } from './experimentsApi.ts'
+import { neighbours } from './components/networkGeometry.ts'
+import { postJson, record, request } from './experimentsApi.ts'
 
 // docs/spec.md 7절(마피아 게임) 형식을 그대로 쓴다. 도시 id는 JSON 키일 때 문자열, 값일 때 정수.
 export type Truth = 'danger' | 'safe'
 export type Claim = 'evacuate' | 'stay'
 export type Role = 'player' | 'colleague' | 'citizen'
-export type Message = { claim: Claim; note: string }
+type Message = { claim: Claim; note: string }
 export type Outcome = 'perfect_win' | 'win' | 'loss'
 
 export type GameConfig = {
@@ -35,7 +36,7 @@ export type GameState = {
   bot_win_rate?: number | null
 }
 
-export type CityTurn = {
+type CityTurn = {
   city: number
   role: Role
   hint: Truth | null
@@ -90,8 +91,7 @@ export const citizenTypes: Record<CitizenType, { label: string }> = {
 
 // 플레이어가 주장을 보내야 하는 시민: 플레이어와 이웃인 시민 전부 (7.8 claims 키).
 export function claimTargets(state: Pick<GameState, 'config' | 'roles' | 'player_city'>): number[] {
-  const p = state.player_city
-  const ring = [((p + 3) % 5) + 1, (p % 5) + 1]
+  const ring = Object.values(neighbours(state.player_city, 5))
   return [1, 2, 3, 4, 5].filter(
     (city) =>
       state.roles[city] === 'citizen' && (state.config.connection === 'all' || ring.includes(city)),
@@ -116,9 +116,6 @@ export const outcomeLabels: Record<Outcome, string> = {
   loss: '패배',
 }
 export const endReasonLabels = { caught: '재판으로 발각', turns_done: '마지막 밤까지 진행' }
-
-const record = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function validState(data: unknown, id?: number): data is GameState {
   return (
@@ -146,12 +143,7 @@ export async function createGame(
     ...overrides,
     ...(seed !== undefined ? { seed } : {}),
   }
-  const data = await request('/api/games', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal,
-  })
+  const data = await request('/api/games', postJson(payload, signal))
   if (!validState(data)) throw new Error('게임 응답 형식이 올바르지 않습니다.')
   return data
 }
@@ -174,12 +166,7 @@ export async function playTurn(
       Object.entries(claims).map(([city, claim]) => [city, { claim, note: '' }]),
     ),
   }
-  const data = await request(`/api/games/${id}/turns`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  })
+  const data = await request(`/api/games/${id}/turns`, postJson(body, signal))
   if (!record(data) || data.game_id !== id || data.turn !== turn || !Array.isArray(data.cities))
     throw new Error('턴 결과 응답 형식이 올바르지 않습니다.')
   return data as TurnResult

@@ -4,7 +4,7 @@ import { decisions } from '../components/results/resultLabels'
 import { SUSPICION, gameTurns } from '../gameApi'
 import type { Claim, GameState, TurnResult } from '../gameApi'
 import { onActivateKey } from '../lib/keyboard'
-import { SharedVillageDefs } from './SharedVillageDefs'
+import { SharedVillageDefs, Spark } from './SharedVillageDefs'
 import { PHASE_LABEL, RING_TRAILS, TRAILS, VOTE_ANIM, allSharePath, changedHouses, clashingPairs, contradictionKnotCopy, nextObservationTag, pairMid, reached, scaleLeader, shareBadgeLabel, sharePath, stagedHouses, suspicionLinks, suspicionPreview, talkNotes, tally, trialStampCopy, trialStampMode, villageHouses, voteAnimDelays, worsens } from './village'
 import type { House, Phase, Preview, Scale, SuspicionLink, TrialStampMode, TutorialHighlight } from './village'
 import './village.css'
@@ -20,6 +20,14 @@ const TREES = [
 const STONES = [
   [380, 345], [398, 315], [430, 298], [470, 298], [502, 315], [520, 345], [502, 376], [470, 392], [430, 392], [398, 376],
 ]
+
+// 가로 스크롤 보드에서 el이 가운데 보이게 옮긴다. 바깥 컨테이너는 건드리지 않는다.
+function centerInFrame(frame: Element, el: Element) {
+  const rect = el.getBoundingClientRect()
+  const frameRect = frame.getBoundingClientRect()
+  const targetLeft = frame.scrollLeft + (rect.left - frameRect.left) - (frameRect.width - rect.width) / 2
+  frame.scrollTo({ left: Math.max(0, targetLeft), behavior: 'auto' })
+}
 
 // 목업 A3의 공용 그림 (거친 선 필터, 오두막, 깃발, 창문, 말)
 function Defs() {
@@ -159,15 +167,7 @@ function Sky({ danger, highlighted = false }: { danger: boolean; highlighted?: b
           </g>
           {SKY_SPARKS.map(([x, y, s, delay]) => (
             <g key={`${x}-${y}`} transform={`translate(${x},${y}) scale(${s})`} aria-hidden>
-              <path
-                className="vb-twinkle"
-                style={{ animationDelay: `${delay}s` }}
-                d="M0 -8 L2.2 -2.2 L8 0 L2.2 2.2 L0 8 L-2.2 2.2 L-8 0 L-2.2 -2.2 Z"
-                fill="#ffd35a"
-                stroke="#e0a72a"
-                strokeWidth="1.5"
-                strokeLinejoin="round"
-              />
+              <Spark className="vb-twinkle" style={{ animationDelay: `${delay}s` }} />
             </g>
           ))}
           <g className="vb-cloud is-slow" fill="#f4f8f8" aria-hidden>
@@ -1143,12 +1143,7 @@ export function VillageBoard({
       const hScroll = Boolean(frame && frame.scrollWidth > frame.clientWidth)
       svg.current?.querySelector<SVGElement>('.vb-opt')?.focus(hScroll ? { preventScroll: true } : undefined)
       const card = svg.current?.querySelector<SVGGElement>('.vb-card')
-      if (card && frame && hScroll) {
-        const cardRect = card.getBoundingClientRect()
-        const frameRect = frame.getBoundingClientRect()
-        const targetLeft = frame.scrollLeft + (cardRect.left - frameRect.left) - (frameRect.width - cardRect.width) / 2
-        frame.scrollTo({ left: Math.max(0, targetLeft), behavior: 'auto' })
-      }
+      if (card && frame && hScroll) centerInFrame(frame, card)
     } else if (last.current != null) {
       if (cardFocused.current) {
         svg.current?.querySelector<SVGElement>(`.vb-house[data-city="${last.current}"]`)?.focus()
@@ -1228,10 +1223,7 @@ export function VillageBoard({
       svg.current?.querySelector<SVGGElement>('.vb-card') ??
       (pointerCity != null ? svg.current?.querySelector<SVGGElement>(`.vb-house[data-city="${pointerCity}"]`) : null)
     if (focusEl) {
-      const rect = focusEl.getBoundingClientRect()
-      const frameRect = frame.getBoundingClientRect()
-      const targetLeft = frame.scrollLeft + (rect.left - frameRect.left) - (frameRect.width - rect.width) / 2
-      frame.scrollTo({ left: Math.max(0, targetLeft), behavior: 'auto' })
+      centerInFrame(frame, focusEl)
     } else {
       frame.scrollTo({ left: Math.round((frame.scrollWidth - frame.clientWidth) / 2), behavior: 'auto' })
     }

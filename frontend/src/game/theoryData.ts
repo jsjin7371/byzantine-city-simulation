@@ -1,12 +1,12 @@
 import type { TagKey, TopicKey } from './village.ts'
 
-export type TheoryRef = {
+type TheoryRef = {
   before: string
   italic?: string
   after?: string
 }
 
-export type TheoryTip = {
+type TheoryTip = {
   easy: string
   game: string
   theory: string
