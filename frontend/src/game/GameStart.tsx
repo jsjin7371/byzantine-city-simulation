@@ -473,23 +473,7 @@ function OptionPlank<T extends string>({
   )
 }
 
-type WoodButtonSpec = {
-  name: string
-  label: string
-  clip: string
-  board: { x: number; y: number; width: number; height: number }
-  trim: { x: number; y: number; width: number; height: number }
-  fill: string
-  stroke: string
-  strokeWidth: number
-  trimColor: string
-  trimWidth: number
-  trimOpacity: number
-  nails: { left: number; right: number; top: number; bottom: number; r: number; fill: string }
-  text: { y: number; fontSize: number; letterSpacing: number }
-}
-
-const ENTER_BUTTON: WoodButtonSpec = {
+const ENTER_BUTTON = {
   name: 'gs-enter',
   label: '마을로 들어가기',
   clip: 'vs-clip-enter-btn',
@@ -505,7 +489,7 @@ const ENTER_BUTTON: WoodButtonSpec = {
   text: { y: 656, fontSize: 34, letterSpacing: 1.5 },
 }
 
-const TUTORIAL_BUTTON: WoodButtonSpec = {
+const TUTORIAL_BUTTON: typeof ENTER_BUTTON = {
   name: 'gs-tutorial',
   label: '처음이라면? 튜토리얼',
   clip: 'vs-clip-tutorial-btn',
@@ -522,7 +506,7 @@ const TUTORIAL_BUTTON: WoodButtonSpec = {
 }
 
 // 시작 화면의 나무 판자 버튼: 판자·나뭇결·점선 테·못 4개·글자.
-function WoodButton({ spec, busy, onPress }: { spec: WoodButtonSpec; busy: boolean; onPress: () => void }) {
+function WoodButton({ spec, busy, onPress }: { spec: typeof ENTER_BUTTON; busy: boolean; onPress: () => void }) {
   const { name, label, board, trim, nails, text } = spec
   const press = () => {
     if (!busy) onPress()
