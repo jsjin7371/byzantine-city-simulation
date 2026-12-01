@@ -59,7 +59,7 @@ export function CompareNetworks({
               <option value="">완료된 실험 선택</option>
               {experiments.map((e) => (
                 <option key={e.id} value={e.id} disabled={String(e.id) === (i ? first : second)}>
-                  #{e.id} · {e.name || UNNAMED_EXPERIMENT} · {e.config.turns}턴
+                  #{e.id} · {e.name || UNNAMED_EXPERIMENT} · {e.config.turns}턴 · 도시 {e.n_cities}
                   {createdText(e.created_at) && ` · ${createdText(e.created_at)}`}
                 </option>
               ))}

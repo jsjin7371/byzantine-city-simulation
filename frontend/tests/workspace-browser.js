@@ -136,7 +136,7 @@ const checks=[];const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   await page.getByRole('button', {name:'도시 2 상세 보기', exact:true}).click();
   await page.getByTestId('city-detail').waitFor();
   await page.getByRole('button', {name:'전체 턴 표', exact:true}).click();
-  await page.waitForFunction(count => document.querySelectorAll('.rs-all-table tbody tr').length === count, summary.turns.length * 5);
+  await page.waitForFunction(count => document.querySelectorAll('.rs-all-table tbody tr').length === count, summary.turns.length * experiment.n_cities);
   await page.getByRole('button', {name:`${last.turn}턴 도시 2 보기`, exact:true}).click();
   await page.getByTestId('city-detail').waitFor();
   return { results: 'passed', realExperimentId: experiment.id, turns: summary.turns.length };
@@ -167,7 +167,7 @@ const checks=[];const errors=[];page.on('pageerror',e=>errors.push(String(e)));
    await page.getByRole('button',{name:'네트워크로 돌아가기',exact:true}).click();
    release();await page.getByTestId('city-overview').waitFor();
    await page.getByRole('button',{name:'전체 턴 표',exact:true}).click();
-   await page.waitForFunction(n=>document.querySelectorAll('.rs-all-table tbody tr').length===n,summary.turns.length*5);
+   await page.waitForFunction(n=>document.querySelectorAll('.rs-all-table tbody tr').length===n,summary.turns.length*experiment.n_cities);
    if(count!==1)throw Error('완료된 턴 캐시를 재사용하지 않음');
   } finally { release(); await page.unroute(pattern); }
   let attempts=0;

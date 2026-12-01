@@ -135,7 +135,7 @@ export function ResultsPage() {
                     <strong>{experiment.name || UNNAMED_EXPERIMENT}</strong>
                     <span className="rs-list-meta">
                       <span>
-                        {experiment.config.turns}턴 · 비잔틴 {experiment.config.byzantine_count}
+                        {experiment.config.turns}턴 · 도시 {experiment.n_cities} · 비잔틴 {experiment.config.byzantine_count}
                       </span>
                       <span>
                         {meanPercent(experiment.mean_accuracy)}
@@ -187,7 +187,7 @@ export function ResultsPage() {
           <div className="rs-summary-config">
             <span>
               {selected
-                ? `${selected.config.turns}턴 / 비잔틴 ${selected.config.byzantine_count}개`
+                ? `${selected.config.turns}턴 / 도시 ${selected.n_cities}개 / 비잔틴 ${selected.config.byzantine_count}개`
                 : '실험 조건'}
             </span>
             <details key={selected?.id}>
