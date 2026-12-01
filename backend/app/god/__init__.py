@@ -13,7 +13,7 @@ def get_runner(settings: Settings) -> RunGod:
     if settings.god_mode == "http":
         return lambda payload: run_http(settings.god_url, payload, settings.god_timeout)
     if settings.god_mode == "mock":
-        return lambda payload: run_mock(payload, settings.n_cities)
+        return lambda payload: run_mock(payload, payload.get("n_cities", settings.n_cities))
     raise ValueError(f"GOD_MODE must be 'mock' or 'http', got {settings.god_mode!r}")
 
 

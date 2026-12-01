@@ -108,7 +108,7 @@ cd backend
 | `GOD_MODE` | Compose: `http` / 로컬 실행: `mock` | `mock`: 가짜 God / `http`: 실제 god 컨테이너 |
 | `GOD_URL` | `http://god:8000` | God 주소 |
 | `GOD_TIMEOUT` | `120` | God 응답 대기 시간(초) |
-| `N_CITIES` | `5` | 도시 수 (god과 맞춰야 함) |
+| `N_CITIES` | `5` | 실험 도시 수의 상한이자 기본값 (god과 맞춰야 함) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | 프론트 개발 서버 주소 |
 
 ## DB 스키마를 바꿀 때
