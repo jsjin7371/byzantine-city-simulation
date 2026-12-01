@@ -1214,7 +1214,8 @@
   color: var(--ink-soft);
   word-break: keep-all;
 }
-.tut-tonight-frame {
+.tut-tonight-frame,
+.tut-log-frame {
   position: absolute;
   inset: -6px;
   width: calc(100% + 12px);
@@ -1911,7 +1912,10 @@ svg.gr-chart .gr-pin-label {
 .gm-exit::before,
 .vl-why-btn::before,
 .vl-pager-btn::before,
-.tut-actions [data-ui-button]::before {
+.tut-actions [data-ui-button]::before,
+.gm-goal-toggle::before,
+.gm-sus-toggle::before,
+.gm-zoom-toggle::before {
   content: '';
   position: absolute;
   top: 50%;
@@ -1953,15 +1957,6 @@ svg.gr-chart .gr-pin-label {
 /* 튜토리얼 이야기 칸 손그림 상자 및 라벨 */
 .vl-talk.is-tut-log {
   padding-top: 28px;
-}
-.tut-log-frame {
-  position: absolute;
-  inset: -6px;
-  width: calc(100% + 12px);
-  height: calc(100% + 12px);
-  pointer-events: none;
-  overflow: visible;
-  z-index: 2;
 }
 .tut-log-stroke {
   fill: none;
@@ -2465,7 +2460,8 @@ dialog.tb-dialog[open] {
 .tl-block-label.is-real {
   color: var(--rust);
 }
-.tl-real-body {
+.tl-real-body,
+.tl-briefing-list dd {
   margin: 0;
   font-size: 20px;
   font-weight: 700;
@@ -2702,17 +2698,6 @@ dialog.tb-dialog[open] {
   cursor: pointer;
   box-shadow: 0 2px 0 rgba(74, 49, 25, 0.2);
 }
-.gm-goal-toggle::before,
-.gm-sus-toggle::before,
-.gm-zoom-toggle::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: max(44px, 100%);
-  height: max(44px, 100%);
-  transform: translate(-50%, -50%);
-}
 .gm-sus-toggle.is-on {
   display: inline-flex;
   background: var(--rust);
@@ -2924,13 +2909,6 @@ dialog.tb-dialog[open] {
   font-size: 16px;
   font-weight: 700;
   color: var(--wood-dark);
-}
-.tl-briefing-list dd {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.5;
-  color: var(--ink);
 }
 .tl-briefing-shows dd {
   border-left: 4px solid var(--rust);
