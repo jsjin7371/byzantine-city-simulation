@@ -1,7 +1,6 @@
 import type { ComparisonExperiment } from '../../experimentsApi'
 import { percent } from '../results/resultLabels'
-import { PercentAxis, showTurnLabel, turnScale } from '../chartScale'
-import { TurnNav } from '../TurnNav'
+import { showTurnLabel, turnScale } from '../chartScale'
 import { onActivateKey } from '../../lib/keyboard'
 
 // 그래프 좌표(SVG viewBox 기준). 왼쪽은 % 눈금, 아래쪽은 턴 번호 자리다.
@@ -54,7 +53,14 @@ export function CompareTimeline({
           role="group"
           aria-label="A 실선 B 점선 턴별 정확도 비교"
         >
-          <PercentAxis y={y} left={CHART.left} right={CHART.right} />
+          {[0, 50, 100].map((n) => (
+            <g key={n}>
+              <text x="2" y={y(n / 100) + 4}>
+                {n}%
+              </text>
+              <line x1={CHART.left} x2={CHART.right} y1={y(n / 100)} y2={y(n / 100)} />
+            </g>
+          ))}
           <line className="cp-cursor" x1={x(turn)} x2={x(turn)} y1="14" y2="145" />
           {rows?.map((row, side) => (
             <g key={row.id} className={sides[side].series}>
@@ -125,18 +131,30 @@ export function CompareTurnControls({
   onTurn: (n: number) => void
 }) {
   const turns = comparisonTurns(rows)
+  const index = turns.indexOf(turn)
   return (
-    <TurnNav
-      className="cp-turn-nav"
-      id="cp-turn"
-      turns={turns}
-      index={turns.indexOf(turn)}
-      onTurn={onTurn}
-      label={turns.length ? `${turn}턴` : '—'}
-      inputLabel="비교 턴 선택"
-      valueText={`${turn}턴`}
-      prevText="이전 턴"
-      nextText="다음 턴"
-    />
+    <div className="cp-turn-nav">
+      <button disabled={index <= 0} onClick={() => onTurn(turns[index - 1])}>
+        이전 턴
+      </button>
+      <label htmlFor="cp-turn">{turns.length ? `${turn}턴` : '—'}</label>
+      <input
+        id="cp-turn"
+        type="range"
+        aria-label="비교 턴 선택"
+        min={0}
+        max={Math.max(0, turns.length - 1)}
+        value={Math.max(0, index)}
+        aria-valuetext={`${turn}턴`}
+        disabled={!turns.length}
+        onChange={(e) => onTurn(turns[Number(e.target.value)])}
+      />
+      <button
+        disabled={index < 0 || index >= turns.length - 1}
+        onClick={() => onTurn(turns[index + 1])}
+      >
+        다음 턴
+      </button>
+    </div>
   )
 }
