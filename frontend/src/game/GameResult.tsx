@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { percent } from '../components/results/resultLabels'
 import { DEFAULT_TURNS, SUSPICION, endReasonLabels, gameTurns, outcomeLabels } from '../gameApi'
@@ -387,7 +387,7 @@ export function GameResult({
   scenarioTopic?: TopicKey
   children?: ReactNode
 }) {
-  const s = gameSummary(state, history, scenarioTopic)
+  const s = useMemo(() => gameSummary(state, history, scenarioTopic), [state, history, scenarioTopic])
   const won = isWin(state.outcome)
   const stampText = state.outcome ? outcomeLabels[state.outcome] : '종료'
   const subParts = [

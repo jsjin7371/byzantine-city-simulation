@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useId } from 'react'
+import { memo, useEffect, useRef, useState, useId } from 'react'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 import { Badge } from './ui/badge'
 import { cityIds, clip, neighbours, polygonPoints, spreadRadius } from './networkGeometry'
@@ -14,7 +14,8 @@ function RouteArrow({ both = false }: { both?: boolean }) {
   )
 }
 
-export function NetworkCanvas({ count }: { count: number }) {
+// 설정 화면은 실험 폴링마다 다시 렌더되지만, 도시 수가 같으면 네트워크는 건너뛴다.
+export const NetworkCanvas = memo(function NetworkCanvas({ count }: { count: number }) {
   const stage = useRef<HTMLDivElement>(null)
   const cityNodes = useRef(new Map<number, HTMLButtonElement>())
   const god = useRef<HTMLButtonElement>(null)
@@ -414,4 +415,4 @@ export function NetworkCanvas({ count }: { count: number }) {
       </div>
     </section>
   )
-}
+})

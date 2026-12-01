@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FocusEvent, RefObject } from 'react'
 import { decisions } from '../components/results/resultLabels'
 import { SUSPICION, gameTurns } from '../gameApi'
@@ -29,8 +29,9 @@ function centerInFrame(frame: Element, el: Element) {
   frame.scrollTo({ left: Math.max(0, targetLeft), behavior: 'auto' })
 }
 
+// Defs·Ground·Calendar·BoardLegend는 memo: 집 호버·초점 때마다 고정 그림을 다시 비교하지 않는다.
 // 목업 A3의 공용 그림 (거친 선 필터, 오두막, 깃발, 창문, 말)
-function Defs() {
+const Defs = memo(function Defs() {
   return (
     <defs>
       <SharedVillageDefs prefix="vb" />
@@ -75,10 +76,10 @@ function Defs() {
       </g>
     </defs>
   )
-}
+})
 
 // 풀밭, 오솔길, 공터, 광장, 숲 (바뀌지 않는 바닥판). 고리 연결에서는 양옆 이웃끼리 이어진 길을 그린다.
-function Ground({ ring = false }: { ring?: boolean }) {
+const Ground = memo(function Ground({ ring = false }: { ring?: boolean }) {
   const trails = ring ? RING_TRAILS : TRAILS
   return (
     <g aria-hidden>
@@ -105,7 +106,7 @@ function Ground({ ring = false }: { ring?: boolean }) {
       </g>
     </g>
   )
-}
+})
 
 // 맑은 하늘 해 주변 ✦ 반짝이 자리 [x, y, 크기 배율, 시작 어긋남(초)]
 const SKY_SPARKS = [
@@ -186,7 +187,7 @@ function Sky({ danger, highlighted = false }: { danger: boolean; highlighted?: b
 }
 
 // 달력 트랙. 지난 날은 짙게, 말은 오늘(끝났으면 마지막 날)에 선다. 칸 간격은 한 판 길이(total)에 맞춘다.
-function Calendar({ turn, over, total }: { turn: number; over: boolean; total: number }) {
+const Calendar = memo(function Calendar({ turn, over, total }: { turn: number; over: boolean; total: number }) {
   const step = Math.floor((654 - CELL_W) / Math.max(1, total - 1))
   // 날이 많아 칸 간격이 좁아지면 칸 너비도 줄여 서로 겹치지 않게 한다 (18일부터).
   const cellW = Math.min(CELL_W, step - 4)
@@ -238,10 +239,10 @@ function Calendar({ turn, over, total }: { turn: number; over: boolean; total: n
       </text>
     </g>
   )
-}
+})
 
 // 보드 하단 상시 범례: 깃발(지난밤 결정), 창문 불빛(맞음/틀림), 집 아래 꼬리표(오늘 밤 관측 값).
-function BoardLegend() {
+const BoardLegend = memo(function BoardLegend() {
   return (
     <g
       className="vb-legend"
@@ -277,7 +278,7 @@ function BoardLegend() {
       </g>
     </g>
   )
-}
+})
 
 // 쪽지 하나로 바뀔 의심도 읽기용 문구. 예) "의심도 50에서 70, 재판 열림"
 const previewText = (p: Preview) => `의심도 ${p.from}에서 ${p.next}${p.trial ? ', 재판 열림' : ''}`
