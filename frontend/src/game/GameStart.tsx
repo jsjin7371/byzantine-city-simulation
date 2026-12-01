@@ -3,7 +3,7 @@ import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { DEFAULT_TURNS, TURN_OPTIONS, citizenTypes, difficulties } from '../gameApi'
 import type { CitizenType, Difficulty, TurnChoice } from '../gameApi'
 import { onActivateKey } from '../lib/keyboard'
-import { DoubleTrail, SharedVillageDefs, Spark } from './SharedVillageDefs'
+import { SharedVillageDefs, Spark } from './SharedVillageDefs'
 import { DIFFICULTY_STATS } from './village'
 
 const OPTION_SLOTS = [
@@ -316,7 +316,16 @@ function StartBackdrop() {
       <rect x="-240" y="390" width="1920" height="510" filter="url(#vs-mottle)" clipPath="url(#vs-clip-hill-mid)" opacity="0.85" />
 
       <g filter="url(#vs-rough)" fill="none" strokeLinecap="round">
-        <DoubleTrail trails={START_TRAILS} outer={24} inner={15} />
+        <g stroke="#9c7442" strokeWidth="24">
+          {START_TRAILS.map((d) => (
+            <path key={d} d={d} />
+          ))}
+        </g>
+        <g stroke="#c9a068" strokeWidth="15">
+          {START_TRAILS.map((d) => (
+            <path key={d} d={d} />
+          ))}
+        </g>
       </g>
 
       <g filter="url(#vs-rough)">

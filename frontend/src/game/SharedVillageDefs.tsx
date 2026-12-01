@@ -14,24 +14,6 @@ export function Spark(props: SVGProps<SVGPathElement>) {
   )
 }
 
-// 테두리 색 위에 밝은 색을 겹친 두 겹 오솔길. 굵기는 화면마다 다르다.
-export function DoubleTrail({ trails, outer, inner }: { trails: string[]; outer: number; inner: number }) {
-  return (
-    <>
-      <g stroke="#9c7442" strokeWidth={outer}>
-        {trails.map((d) => (
-          <path key={d} d={d} />
-        ))}
-      </g>
-      <g stroke="#c9a068" strokeWidth={inner}>
-        {trails.map((d) => (
-          <path key={d} d={d} />
-        ))}
-      </g>
-    </>
-  )
-}
-
 // 시작 화면(vs)과 마을 보드(vb)가 함께 쓰는 SVG 필터·그라디언트·그림 조각.
 // 각 SVG의 <defs> 안에서 직접 렌더해 cross-SVG 참조 호환성 문제를 피한다.
 export function SharedVillageDefs({ prefix }: { prefix: 'vs' | 'vb' }) {
