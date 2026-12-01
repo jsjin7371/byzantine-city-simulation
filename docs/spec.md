@@ -432,7 +432,7 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 }
 ```
 - `turn`: 끝난 턴 수 (시작 직후 0).
-- `config.n_cities`: 기본 5, strict 정수 5~7. bool·실수·문자열·null·범위 밖 값과 잘못된 마피아 수는 `422`. 고정 실행은 `N_CITIES` 수용량 부족 시 `503`, 동적 Kubernetes는 현재 5개만 지원하므로 6·7개 요청에 `503`. 검증 실패 시 기존 게임·동적 자원을 유지한다. 환경변수는 준비된 City 수를 나타내며 컨테이너를 생성하지 않는다.
+- `config.n_cities`: 기본 5, strict 정수 5~7. bool·실수·문자열·null·범위 밖 값과 잘못된 마피아 수는 `422`. 고정 실행은 `N_CITIES` 수용량 부족 시 `503`, 동적 Kubernetes는 `CITY_MAX_CITIES`(기본 7, 범위 5~7) 초과 시 `503`. 검증 실패 시 기존 게임·동적 자원을 유지한다. 환경변수는 준비된 City 수를 나타내며 컨테이너를 생성하지 않는다.
 - `config.max_turns`: 이 게임의 최대 턴 수. 기존 요청에 필드가 없으면 7로 저장해 반환한다. 잘못된 값은 게임 교체·Kubernetes 자원 생성 전에 `422`로 거부한다. 기존 `/run`의 `turns`와는 별개다.
 - `claims`: 키는 플레이어와 이웃인 시민 전부. 빠지거나 남으면 `422`. 값은 메시지 객체이고 `claim`은 필수, `note`는 생략 가능(기본 `""`, 엔진은 무시하고 `""`로 저장). `player == "bot"`이면 `{}`.
 - 요청의 `turn`이 `turn + 1`이 아니거나 게임이 끝났으면 `409`. 모르는 `game_id`는 `404`.
@@ -477,8 +477,8 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 
 God 게임 엔진은 `n_cities` 기본 5, 정수 5~7을 지원한다. 도시 ID는 `1..n_cities`이고, `ring`의 양 끝은 연결된다.
 정보 공유·고발 투표·승패는 기존 규칙을 유지하며 과반은 정상 시민 수의 절반 초과다. 정확도 분모도 정상 시민 수다.
-실험 `/run`의 기존 도시 수 기능과 별개이며, 기본 Compose와 고정·동적 Kubernetes 배포는 아직 City 5개다.
-동적 CityPool의 가변 생성·health·smoke 확장은 별도 작업이다. 활성 게임 한 개 제한은 유지한다.
+실험 `/run`의 기존 도시 수 기능과 별개이며, 기본 Compose와 고정 Kubernetes는 City 5개를 유지한다. 선택형 `deploy/docker-compose.cities-7.yml`은 City 6·7을 추가하고 God·Backend N_CITIES를 7로 맞춘다.
+동적 CityPool은 요청한 5~7개 Pod·Service를 생성하고 Ready·CITY_ID·health를 확인한다. `CITY_MAX_CITIES`가 실행 상한이다. 종료·교체·생성 및 통신 실패 시 소유 namespace·라벨·UID를 확인해 정리한다. 활성 게임 한 개 제한은 유지한다. 동적 `/health`는 실제 생성한 도시를 검사하며 비활성·정리 후에는 `{"ok":true,"cities":{}}`다. 고정 모드는 준비된 CITY_IDS를 검사한다. `ok`만으로 모든 City가 준비됐다고 판단하지 않는다.
 
 - Backend 게임 `GameConfig`에 strict `n_cities` 및 마피아 수 교차 검증·God 전달·JSON 설정 저장과 조회 검증이 필요하다. Mock Game도 같은 도시 수를 사용해야 한다. `max_turns` 연동은 이미 지원하므로 중복 구현하지 않는다.
 - 실험 `ExperimentCreate`는 `n_cities`를 받아 검증하고 God·Mock God에 전달한다.

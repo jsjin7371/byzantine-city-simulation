@@ -1,6 +1,7 @@
-"""Compose 내부에서 실제 God·City 5개와 테스트 수신기의 통신을 검사한다."""
+"""Compose 내부에서 실제 God·City와 테스트 수신기의 통신을 검사한다."""
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -29,6 +30,7 @@ def wait_ready(url):
 
 
 def run(experiment_id, **settings):
+    n_cities = settings.get("n_cities", 5)
     payload = {"experiment_id": experiment_id, "turns": 4, "sensor_error": 0,
                "drop_rate": 0, "flip_rate": 0, "byzantine_count": 0, "seed": 42, **settings}
     check(request("POST", "http://god:8000/run", payload, timeout=120) == {"ok": True}, "run failed")
@@ -44,13 +46,13 @@ def run(experiment_id, **settings):
         return None if status == "dropped" else opposite[base] if status == "flipped" else base
 
     for index, turn in enumerate(turns):
-        check([c["city"] for c in turn["cities"]] == [1, 2, 3, 4, 5], "invalid city IDs")
+        check([c["city"] for c in turn["cities"]] == list(range(1, n_cities + 1)), "invalid city IDs")
         check(sum(c["is_byzantine"] for c in turn["cities"]) == payload["byzantine_count"], "invalid Byzantine count")
         for i, city in enumerate(turn["cities"]):
             if index:
                 previous = turns[index - 1]
-                expected = (sent(previous["cities"][(i - 1) % 5], "right", previous["truth"]),
-                            sent(previous["cities"][(i + 1) % 5], "left", previous["truth"]))
+                expected = (sent(previous["cities"][(i - 1) % n_cities], "right", previous["truth"]),
+                            sent(previous["cities"][(i + 1) % n_cities], "left", previous["truth"]))
             else:
                 expected = (None, None)
             check((city["from_left"], city["from_right"]) == expected, "incorrect ring relay")
@@ -59,7 +61,9 @@ def run(experiment_id, **settings):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--expect-city-down", type=int, choices=range(1, 6))
+    capacity = int(os.getenv("N_CITIES", "5"))
+    parser.add_argument("--n-cities", type=int, default=5, choices=range(3, capacity + 1))
+    parser.add_argument("--expect-city-down", type=int, choices=range(1, capacity + 1))
     args = parser.parse_args()
     wait_ready("http://api:8000/health")
     if args.expect_city_down:
@@ -75,22 +79,26 @@ def main():
         print("City failure check passed")
         return
 
+    def experiment(experiment_id, **settings):
+        offset = 0 if args.n_cities == 5 else 100 * args.n_cities
+        return run(experiment_id + offset, n_cities=args.n_cities, **settings)
+
     wait_ready("http://god:8000/health")
-    for city in range(1, 6):
+    for city in range(1, args.n_cities + 1):
         wait_ready(f"http://city-{city}:8000/health")
     check(all(request("GET", "http://god:8000/health")["cities"].values()), "unhealthy City")
-    normal = run(1, turns=20)
+    normal = experiment(1, turns=20)
     check(all(t["accuracy"] == 1 for t in normal), "normal city accuracy")
-    byzantine = run(2, byzantine_count=5)
+    byzantine = experiment(2, byzantine_count=args.n_cities)
     check(byzantine[0]["accuracy"] == 1 and byzantine[1]["accuracy"] == 0, "Byzantine behavior")
-    dropped = run(3, drop_rate=1, flip_rate=1)
+    dropped = experiment(3, drop_rate=1, flip_rate=1)
     check(all(c["to_left"] == c["to_right"] == "dropped" for t in dropped for c in t["cities"]), "drop priority")
-    flipped = run(4, flip_rate=1)
+    flipped = experiment(4, flip_rate=1)
     check(all(c["to_left"] == c["to_right"] == "flipped" for t in flipped for c in t["cities"]), "flip behavior")
     mixed = {"sensor_error": .3, "drop_rate": .4, "flip_rate": .5, "byzantine_count": 2}
-    first = run(5, seed=7, **mixed)
-    check(first == run(6, seed=7, **mixed), "seed reproduction failed")
-    check(first != run(7, seed=8, **mixed), "different seeds gave identical results")
+    first = experiment(5, seed=7, **mixed)
+    check(first == experiment(6, seed=7, **mixed), "seed reproduction failed")
+    check(first != experiment(7, seed=8, **mixed), "different seeds gave identical results")
     print("God-City HTTP smoke checks passed (test receiver; no real backend/DB)")
 
 
