@@ -28,6 +28,7 @@ import {
   nightSteps,
   plainAiReason,
   saveCompletedScenario,
+  saw as weather,
   scenarioGoalMet,
   scenarioGoalSteps,
   stubbornAllyStatus,
@@ -48,8 +49,6 @@ function Gauge({ value, label }: { value: number; label: string }) {
     </div>
   )
 }
-
-const weather = { danger: '태풍', safe: '맑음' } as const
 
 function TurnReport({ result }: { result: TurnResult }) {
   return (

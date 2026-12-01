@@ -49,6 +49,12 @@ const titles = {
   uncertain: '실행 요청 확인 필요',
   idle: '실행 전',
 }
+// 진행 중인 상태에만 붙는 설명문
+const descriptions: Partial<Record<keyof typeof titles, string>> = {
+  submitting: '서버에 실험 생성을 요청하고 있습니다.',
+  pending: '서버가 실험을 준비하고 있습니다.',
+  running: '서버에 저장된 진행 상태를 자동으로 확인합니다.',
+}
 // 실행에 사용한 조건을 보여주는 순서. 입력 화면의 배치와 같다.
 const runConfigFields: ExperimentField[] = [
   'name',
@@ -334,17 +340,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
                       <p className="run-note">현재 처리 중인 턴 번호가 아닙니다.</p>
                     </>
                   )}
-                  {state === 'submitting' && (
-                    <p className="run-description">서버에 실험 생성을 요청하고 있습니다.</p>
-                  )}
-                  {state === 'pending' && (
-                    <p className="run-description">서버가 실험을 준비하고 있습니다.</p>
-                  )}
-                  {state === 'running' && (
-                    <p className="run-description">
-                      서버에 저장된 진행 상태를 자동으로 확인합니다.
-                    </p>
-                  )}
+                  {descriptions[state] && <p className="run-description">{descriptions[state]}</p>}
                   {state === 'completed' && exp?.mean_accuracy != null && (
                     <p className="accuracy-value">
                       평균 정확도 {meanPercent(exp.mean_accuracy)}

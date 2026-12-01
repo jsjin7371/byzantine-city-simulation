@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { RefObject } from 'react'
 import type { GameConfig, GameState, TurnResult } from '../gameApi'
+import { Chips } from './GameResult'
 import { BookIcon, BookLink, TheoryBook } from './TheoryBook'
 import { THEORY_TOPICS } from './theoryData'
 import { loadCompletedScenarios, scenarioGoalMet, scenarioResultNote } from './village'
@@ -180,13 +181,7 @@ export function TheoryLab({
                   <div className="tl-village-block">
                     <p className="tl-block-label">이 마을에서는</p>
                     <p className="tl-brief">{card.brief}</p>
-                    <div className="gr-chips">
-                      {card.chips.map((chip) => (
-                        <span key={chip} className="gr-chip tl-chip">
-                          {chip}
-                        </span>
-                      ))}
-                    </div>
+                    <Chips chips={card.chips} chipClass="gr-chip tl-chip" />
                   </div>
                   <div className="tl-goal-row">
                     <p className="tl-goal">
@@ -254,13 +249,7 @@ export function ScenarioBriefing({
             {scenario.title}
           </h1>
           <p className="tl-briefing-quote">{scenario.brief}</p>
-          <div className="gr-chips">
-            {scenario.chips.map((chip) => (
-              <span key={chip} className="gr-chip">
-                {chip}
-              </span>
-            ))}
-          </div>
+          <Chips chips={scenario.chips} />
 
           <dl className="tl-briefing-list">
             <div>
