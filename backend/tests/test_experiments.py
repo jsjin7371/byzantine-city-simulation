@@ -79,6 +79,14 @@ def test_rejects_n_cities_out_of_range(client):
         assert client.post("/experiments", json={**CONFIG, **bad}).status_code == 422, bad
 
 
+def test_city_count_errors_are_korean_sentences(client):
+    # 프론트가 detail 문자열을 그대로 보여 주므로 서버 상한과 고른 도시 수를 한국어로 알려 준다
+    too_many = client.post("/experiments", json={**CONFIG, "n_cities": 6}).json()["detail"]
+    assert "5개 이하로 골라 주세요" in too_many
+    too_many_byzantine = client.post("/experiments", json={**CONFIG, "n_cities": 4, "byzantine_count": 5}).json()
+    assert too_many_byzantine["detail"] == "비잔틴 도시 수는 도시 수(4개) 이하로 입력해 주세요."
+
+
 def test_god_payload_includes_n_cities(make_client):
     sent = []
 
