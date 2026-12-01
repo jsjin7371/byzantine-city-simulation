@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   NAME_MAX_LENGTH,
+  cityCount,
   countFields,
   createExperimentDraft,
   fieldLabels,
@@ -9,6 +10,7 @@ import {
   seedMaxText,
   settingFields,
   validateExperimentDraft,
+  withCityCount,
 } from '../experimentForm'
 import type { ExperimentDraft, ExperimentField } from '../experimentForm'
 import type { useExperiment } from '../useExperiment'
@@ -125,7 +127,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
   )
   const exp = run.experiment
   // 입력 중인 draft 대신 서버 설정 또는 제출 당시 스냅샷을 실행 조건으로 보여준다.
-  const config = exp ? { name: exp.name, ...exp.config } : run.submitted
+  const config = exp ? { name: exp.name, n_cities: exp.n_cities, ...exp.config } : run.submitted
   return (
     <TooltipProvider delayDuration={150}>
       <div className="a3-workspace">
@@ -134,7 +136,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
           <div className="page-title">
             <div>
               <h1>실험 설정</h1>
-              <p>불확실한 정보 속, 다섯 도시의 합의를 실험하세요.</p>
+              <p>불확실한 정보 속, 도시들의 합의를 실험하세요.</p>
             </div>
             <Badge
               variant="outline"
@@ -148,7 +150,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
             </Badge>
           </div>
           <div className="workbench">
-            <NetworkCanvas />
+            <NetworkCanvas count={cityCount(draft)} />
             <aside className="settings-pane" aria-labelledby="settings-title">
               <div className="settings-heading">
                 <div>
@@ -182,7 +184,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
                   <fieldset className="base-settings">
                     <legend className="group-title">실험 구성</legend>
                     <div className="basic-fields">
-                      {countFields.map((f) => (
+                      {countFields.map((base) => withCityCount(base, cityCount(draft))).map((f) => (
                         <div className="field" key={f.name}>
                           <label htmlFor={f.name}>{f.label}</label>
                           <div className="number-box">

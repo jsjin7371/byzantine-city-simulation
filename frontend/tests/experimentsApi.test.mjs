@@ -4,13 +4,14 @@ import { createExperimentDraft } from '../src/experimentForm.ts'
 import { experimentPayload, apiErrorMessage, createExperiment, getExperiment, listExperiments, listTurns, getTurn, compareExperiments } from '../src/experimentsApi.ts'
 
 test('request converts percentages and optional values without losing seed zero', () => {
-  assert.deepEqual(experimentPayload(createExperimentDraft()), { name: null, turns: 10, byzantine_count: 1, sensor_error: .1, drop_rate: 0, flip_rate: 0, seed: null })
+  assert.deepEqual(experimentPayload(createExperimentDraft()), { name: null, turns: 10, n_cities: 5, byzantine_count: 1, sensor_error: .1, drop_rate: 0, flip_rate: 0, seed: null })
   const payload = experimentPayload({ ...createExperimentDraft(), sensor_error: '12.5', drop_rate: '100', flip_rate: '0.5', seed: '0', name: ' 검증 ' })
   assert.equal(payload.sensor_error, .125)
   assert.equal(payload.drop_rate, 1)
   assert.equal(payload.flip_rate, .005)
   assert.equal(payload.seed, 0)
   assert.equal(payload.name, '검증')
+  assert.equal(experimentPayload({ ...createExperimentDraft(), n_cities: '7' }).n_cities, 7)
 })
 
 test('API error detail supports strings, validation arrays and unexpected content', () => {
@@ -62,7 +63,7 @@ test('uncertain creation warns to check the list and never retries automatically
 })
 
 test('successful creation and stored Korean engine errors are returned intact', async (context) => {
-  const experiment = { id: 8, name: null, status: 'pending', config: { turns: 5, byzantine_count: 1, sensor_error: .1, drop_rate: 0, flip_rate: 0, seed: null }, completed_turns: 0, mean_accuracy: null, error: null }
+  const experiment = { id: 8, name: null, status: 'pending', n_cities: 5, config: { turns: 5, byzantine_count: 1, sensor_error: .1, drop_rate: 0, flip_rate: 0, seed: null }, completed_turns: 0, mean_accuracy: null, error: null }
   const fetchMock = context.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(experiment), { status: 202 }))
   const signal = new AbortController().signal
   assert.deepEqual(await createExperiment(createExperimentDraft(), signal), experiment)
@@ -102,12 +103,12 @@ test('comparison repeats ids, preserves A/B order and rejects duplicate selectio
 test('malformed fields are rejected without imposing configuration limits', async (context) => {
   const signal = new AbortController().signal
   const config = { turns: 30, byzantine_count: 1, sensor_error: .1, drop_rate: 0, flip_rate: 0, seed: 0 }
-  const experiment = { id: 1, name: null, config, status: 'completed', completed_turns: 30, mean_accuracy: null, error: null }
+  const experiment = { id: 1, name: null, config, n_cities: 7, status: 'completed', completed_turns: 30, mean_accuracy: null, error: null }
   let response = [experiment]
   context.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(response)))
   // 응답에서 입력 범위를 다시 강제하지 않는다. Seed 0과 정확도 null도 보존한다.
   assert.deepEqual(await listExperiments(0, signal), [experiment])
-  for (const patch of [{ config: null }, { status: 'unknown' }, { mean_accuracy: '0.5' }]) {
+  for (const patch of [{ config: null }, { status: 'unknown' }, { mean_accuracy: '0.5' }, { n_cities: undefined }, { n_cities: '7' }]) {
     response = [{ ...experiment, ...patch }]
     await assert.rejects(listExperiments(0, signal), /응답 형식/)
   }
@@ -125,7 +126,7 @@ test('malformed fields are rejected without imposing configuration limits', asyn
 
 test('experiment lists accept an optional creation time but reject a malformed one', async (context) => {
   const signal = new AbortController().signal
-  const row = { id: 3, name: null, status: 'completed', config: { turns: 5, byzantine_count: 1, sensor_error: .1, drop_rate: 0, flip_rate: 0, seed: null }, completed_turns: 5, mean_accuracy: 1, error: null }
+  const row = { id: 3, name: null, status: 'completed', n_cities: 5, config: { turns: 5, byzantine_count: 1, sensor_error: .1, drop_rate: 0, flip_rate: 0, seed: null }, completed_turns: 5, mean_accuracy: 1, error: null }
   const rows = [row, { ...row, id: 4, created_at: '2026-11-14T14:47:10Z' }, { ...row, id: 5, created_at: null }]
   const fetchMock = context.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(rows)))
   assert.deepEqual(await listExperiments(0, signal), rows)
