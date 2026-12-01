@@ -19,10 +19,10 @@ export function pentagonPoints(center: Point, radius: number, count: number, rad
   }))
 }
 
-// 6개부터는 정다각형이면 이웃 도시 상자가 겹칠 수 있어, 상자 너비만큼 떨어지도록 가로 반지름을 넓힌다.
+// 6개부터는 정다각형이면 이웃 도시 상자가 겹칠 수 있어, 상자 사이에 화살표가 보일 만큼 떨어지도록 가로 반지름을 넓힌다.
 export function spreadRadius(radius: number, width: number, nodeWidth: number, count: number) {
   if (count <= 5) return radius
-  const needed = (nodeWidth + 8) / Math.sin((2 * Math.PI) / count)
+  const needed = (nodeWidth + 40) / Math.sin((2 * Math.PI) / count)
   return Math.max(radius, Math.min(needed, (width - nodeWidth) / 2 - 8))
 }
 
