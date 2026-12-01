@@ -1,5 +1,5 @@
 export const NAME_MAX_LENGTH = 50
-export const SEED_MAX = 2147483647
+const SEED_MAX = 2147483647
 export const seedMaxText = SEED_MAX.toLocaleString('en-US')
 
 // 입력 항목의 라벨·기본값·범위·단위는 여기서만 정의한다. 설정·결과·비교 화면이 같은 값을 쓴다.

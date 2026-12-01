@@ -31,8 +31,7 @@
   min-width: 0;
   font-size: 13px;
 }
-.field input,
-.field select {
+.field input {
   width: 100%;
   height: 45px;
   padding: 10px 12px;
@@ -41,8 +40,7 @@
   color: var(--text);
   background: var(--surface);
 }
-.field input:disabled,
-.field select:disabled {
+.field input:disabled {
   color: var(--color-text-muted);
   -webkit-text-fill-color: var(--color-text-muted);
   background: var(--color-input-surface);
@@ -52,10 +50,6 @@
   color: var(--color-text-muted);
   -webkit-text-fill-color: var(--color-text-muted);
   opacity: 1;
-}
-.field small {
-  font-size: 11px;
-  color: var(--muted);
 }
 .field input[aria-invalid='true'] {
   border-color: var(--color-error);
@@ -131,8 +125,7 @@
   .main-content {
     padding: 26px 16px 32px;
   }
-  .field input,
-  .field select {
+  .field input {
     font-size: 16px;
   }
   .app-footer {
