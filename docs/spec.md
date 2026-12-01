@@ -24,8 +24,8 @@ MVP는 "실행 완료 후 저장된 결과를 턴별로 탐색"하는 방식이�
 
 | 항목 | 값 |
 |---|---|
-| 도시 수 | 5 (확정. 늘릴 때는 엔진팀이 먼저 공유) |
-| 도시 연결 | 원형. 도시 i의 좌측은 i-1, 우측은 i+1 (도시 1의 좌측은 도시 5) |
+| 도시 수 | 기본 5. 실험은 3~`N_CITIES`에서 고를 수 있다 (`n_cities`) |
+| 도시 연결 | 원형. 도시 i의 좌측은 i-1, 우측은 i+1 (도시 1의 좌측은 마지막 도시 `n_cities`) |
 | 정답 `truth`, 힌트 `hint` | `"danger"` / `"safe"` |
 | 결정 `decision`, 받은 값 `from_left`·`from_right` | `"evacuate"`(대피) / `"stay"`(잔류). 받은 값은 누락이면 `null` |
 | 전송 상태 `to_left`·`to_right` | `"normal"` / `"dropped"`(누락) / `"flipped"`(조작) |
@@ -45,7 +45,8 @@ MVP는 "실행 완료 후 저장된 결과를 턴별로 탐색"하는 방식이�
 | `sensor_error` | float | 0.0 ~ 1.0 | 0.1 | 신이 틀린 힌트를 줄 확률 |
 | `drop_rate` | float | 0.0 ~ 1.0 | 0.0 | 메시지 누락 확률 |
 | `flip_rate` | float | 0.0 ~ 1.0 | 0.0 | 메시지 조작 확률 |
-| `byzantine_count` | int | 0 ~ 5 | 1 | 비잔틴(거짓말) 도시 수 |
+| `byzantine_count` | int | 0 ~ `n_cities` | 1 | 비잔틴(거짓말) 도시 수 |
+| `n_cities` | int \| null | 3 ~ `N_CITIES` | `null` | 도시 수. `null`이면 서버 설정값(`N_CITIES`, 기본 5) |
 | `seed` | int \| null | 0 ~ 2³¹-1 | `null` | 랜덤 시드. 같으면 같은 결과, `null`이면 매번 다른 결과 |
 
 범위를 벗어나면 API가 `422`를 돌려준다.
@@ -75,7 +76,8 @@ MVP는 "실행 완료 후 저장된 결과를 턴별로 탐색"하는 방식이�
   "drop_rate": 0.1,
   "flip_rate": 0.0,
   "byzantine_count": 1,
-  "seed": 42
+  "seed": 42,
+  "n_cities": 5
 }
 ```
 
@@ -182,15 +184,17 @@ FastAPI 기본 형식: `{"detail": "experiment 99 not found"}`
   "drop_rate": 0.1,
   "flip_rate": 0.0,
   "byzantine_count": 1,
-  "seed": 42
+  "seed": 42,
+  "n_cities": 5
 }
 ```
 - God은 시뮬레이션을 끝까지 돌린 뒤 응답한다. API는 최대 120초 기다린다.
 - 성공: `200` + `{"ok": true}`
 - 실패: `500` + `{"error": "이유"}` (`common/http.py` 기본 동작). API는 이유를 보고 화면용 한국어 문장을 만들어 실험의 `error`에 저장하고, 원문은 뒤에 `(상세: ...)`로 붙인다 (`backend/app/god/client.py`).
   예: `"도시 3에 연결하지 못해 실험을 시작하지 못했습니다. City 컨테이너가 켜져 있는지 확인해 주세요. (상세: God 500: ...)"`
-- 엔진은 모르는 필드가 오면 거부하므로 API는 위 7개 필드만 보낸다.
-- 엔진 전용 선택 필드 (API는 보내지 않음): `n_cities` (3~City 컨테이너 수 `N_CITIES`, 기본 5), `connection` (`"ring"` 기본 / `"all"`). `"all"`이면 턴 결과의 도시 줄은 `from_*`·`to_*` 대신 `received`·`to`(이웃 id 문자열 → 값)를 쓰므로 백엔드 저장 형식과 맞지 않는다 (게임 전용).
+- 엔진은 모르는 필드가 오면 거부하므로 API는 위 8개 필드만 보낸다.
+- `n_cities`는 3~City 컨테이너 수 `N_CITIES`이고, 실험 요청에서 고른 값(없으면 서버 설정값)을 보낸다.
+- 엔진 전용 선택 필드 (API는 보내지 않음): `connection` (`"ring"` 기본 / `"all"`). `"all"`이면 턴 결과의 도시 줄은 `from_*`·`to_*` 대신 `received`·`to`(이웃 id 문자열 → 값)를 쓰므로 백엔드 저장 형식과 맞지 않는다 (게임 전용).
 - God → City `/turn`: 요청 `{"hint", "received": {이웃 id 문자열: 받은 값 | null}}`, 응답 `{"decision", "sent": {이웃 id: 보낸 값 | null}, "to": {이웃 id: 상태}}`. ring의 이웃 순서는 [왼쪽, 오른쪽]이고 God이 이를 `from_left`·`from_right`·`to_left`·`to_right`로 바꿔 보낸다.
 - `seed`: 엔진이 `random.Random(seed)`로 정답·비잔틴 도시·힌트를 만들고, City에는 도시별 seed를 나눠 준다. City는 이 seed로 누락·조작 난수를 초기화하므로, 같은 seed면 누락·조작 결과까지 같다.
 - God은 실험을 **한 번에 하나만** 실행한다. 그래서 API가 `POST /experiments` 단계에서 실행 중인 실험이 있으면 `409`로 거절하고, God에는 항상 한 번에 하나의 `/run`만 보낸다.

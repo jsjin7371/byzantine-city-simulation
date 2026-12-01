@@ -175,7 +175,7 @@ God의 동작 여부와 각 City의 `/health` 응답을 확인합니다.
 | `n_cities` | 3~`N_CITIES` 정수 | `5` |
 | `connection` | `"ring"` 또는 `"all"` | `"ring"` |
 
-백엔드는 `n_cities`와 `connection`을 보내지 않습니다.
+백엔드는 실험 요청에서 고른 `n_cities`를 보내고, `connection`은 보내지 않습니다.
 
 숫자를 문자열이나 불리언으로 보내면 거부합니다. 확률은 유한한 값이어야 하며, 표에 없는 필드도 거부합니다.
 
