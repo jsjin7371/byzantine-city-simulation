@@ -3,7 +3,7 @@ import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { DEFAULT_TURNS, TURN_OPTIONS, citizenTypes, difficulties } from '../gameApi'
 import type { CitizenType, Difficulty, TurnChoice } from '../gameApi'
 import { onActivateKey } from '../lib/keyboard'
-import { SharedVillageDefs } from './SharedVillageDefs'
+import { DoubleTrail, SharedVillageDefs, Spark } from './SharedVillageDefs'
 import { DIFFICULTY_STATS } from './village'
 
 const OPTION_SLOTS = [
@@ -170,14 +170,7 @@ function StartDefs() {
         <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.3 -0.1" result="mask" />
         <feComposite in="rough" in2="mask" operator="in" />
       </filter>
-      <path
-        id="vs-spark-star"
-        d="M0 -8 L2.2 -2.2 L8 0 L2.2 2.2 L0 8 L-2.2 2.2 L-8 0 L-2.2 -2.2 Z"
-        fill="#ffd35a"
-        stroke="#e0a72a"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
+      <Spark id="vs-spark-star" />
 
       {/* 주민 종류 손그림 아이콘 */}
       <g id="vs-icon-majority" filter="url(#vs-rough-sm)">
@@ -330,16 +323,7 @@ function StartBackdrop() {
       <rect x="-240" y="390" width="1920" height="510" filter="url(#vs-mottle)" clipPath="url(#vs-clip-hill-mid)" opacity="0.85" />
 
       <g filter="url(#vs-rough)" fill="none" strokeLinecap="round">
-        <g stroke="#9c7442" strokeWidth="24">
-          {START_TRAILS.map((d) => (
-            <path key={d} d={d} />
-          ))}
-        </g>
-        <g stroke="#c9a068" strokeWidth="15">
-          {START_TRAILS.map((d) => (
-            <path key={d} d={d} />
-          ))}
-        </g>
+        <DoubleTrail trails={START_TRAILS} outer={24} inner={15} />
       </g>
 
       <g filter="url(#vs-rough)">

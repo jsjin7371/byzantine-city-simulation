@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { polygonPoints } from '../components/networkGeometry'
 import { CONDORCET_NS, CONDORCET_PS, ONOFF_SAMPLE_ACTIONS, condorcetMajorityProb, onOffTrajectory } from './theoryData'
 import type { TopicKey } from './village'
 
@@ -10,18 +11,20 @@ type FigureMeta = {
 function ArrowDefs({ prefix }: { prefix: string }) {
   return (
     <defs>
-      <marker id={`${prefix}-leave`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-        <path d="M0 1 L9 5 L0 9 Z" fill="var(--leave)" />
-      </marker>
-      <marker id={`${prefix}-rust`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-        <path d="M0 1 L9 5 L0 9 Z" fill="var(--rust)" />
-      </marker>
-      <marker id={`${prefix}-forest`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-        <path d="M0 1 L9 5 L0 9 Z" fill="var(--forest)" />
-      </marker>
-      <marker id={`${prefix}-wood`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-        <path d="M0 1 L9 5 L0 9 Z" fill="var(--wood)" />
-      </marker>
+      {(['leave', 'rust', 'forest', 'wood'] as const).map((color) => (
+        <marker
+          key={color}
+          id={`${prefix}-${color}`}
+          viewBox="0 0 10 10"
+          refX="8.5"
+          refY="5"
+          markerWidth="7"
+          markerHeight="7"
+          orient={color === 'wood' ? 'auto-start-reverse' : 'auto'}
+        >
+          <path d="M0 1 L9 5 L0 9 Z" fill={`var(--${color})`} />
+        </marker>
+      ))}
     </defs>
   )
 }
@@ -363,10 +366,7 @@ function OnOffFigure() {
 // 그림 4: 집 5채 완전 연결 vs 고리 연결 (연결도 4 vs 2, f=1에 2f+1=3 필요)
 function RingFigure() {
   const pentagon = (cx: number, cy: number, r: number) =>
-    [0, 1, 2, 3, 4].map((i) => {
-      const angle = -Math.PI / 2 + (i * 2 * Math.PI) / 5
-      return { id: i + 1, x: Number((cx + r * Math.cos(angle)).toFixed(1)), y: Number((cy + r * Math.sin(angle)).toFixed(1)) }
-    })
+    polygonPoints({ x: cx, y: cy }, r, 5).map(({ x, y }, i) => ({ id: i + 1, x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) }))
 
   const fullNodes = pentagon(140, 130, 64)
   const ringNodes = pentagon(420, 130, 64)
