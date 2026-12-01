@@ -40,5 +40,14 @@ test('name length matches backend Unicode character counting', () => {
 })
 
 test('the default draft is built from the field definitions and keeps the documented starting values', () => {
-  assert.deepEqual(createExperimentDraft(), { name: '', seed: '', turns: '10', byzantine_count: '1', sensor_error: '10', drop_rate: '0', flip_rate: '0' })
+  assert.deepEqual(createExperimentDraft(), { name: '', seed: '', turns: '10', n_cities: '5', byzantine_count: '1', sensor_error: '10', drop_rate: '0', flip_rate: '0' })
+})
+
+test('city count is an integer from 3 to 7 and caps the Byzantine city count', () => {
+  for (const n_cities of ['3', '5', '7']) assert.deepEqual(errorsFor({ n_cities }), {}, n_cities)
+  for (const n_cities of ['', '2', '8', '4.5', 'abc']) assert.ok(errorsFor({ n_cities }).n_cities, n_cities)
+  assert.deepEqual(errorsFor({ n_cities: '7', byzantine_count: '7' }), {})
+  assert.ok(errorsFor({ n_cities: '7', byzantine_count: '8' }).byzantine_count)
+  assert.deepEqual(errorsFor({ n_cities: '3', byzantine_count: '3' }), {})
+  assert.match(errorsFor({ n_cities: '3', byzantine_count: '4' }).byzantine_count, /0–3/)
 })
