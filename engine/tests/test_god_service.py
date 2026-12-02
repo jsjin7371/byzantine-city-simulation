@@ -1,4 +1,5 @@
 """God 실행·장애 처리와 상태 조회 테스트. City와 백엔드는 대역이다."""
+import os
 from pathlib import Path
 import sys
 import unittest
@@ -138,6 +139,25 @@ class ServiceTests(unittest.TestCase):
             service.run({"experiment_id": 1, "turns": 0})
         self.assertEqual(transport.cities, [])
         self.assertEqual(service.run({"experiment_id": 1, "turns": 1}), {"ok": True})
+
+    def test_api_url_setting_changes_only_backend_address(self):
+        """API_URL은 턴 결과를 보내는 주소만 바꾸고, 없으면 Compose 주소를 쓴다."""
+        for value, expected in ((None, "http://api:8000"),
+                                ("http://host.docker.internal:8000/", "http://host.docker.internal:8000")):
+            city, backend = Transport(), []
+
+            def transport(method, url, body, timeout=1):
+                if "/internal/" in url:
+                    backend.append(url)
+                    return {"ok": True, "experiment_id": 1, "turn": body["turn"]}
+                return city(method, url, body, timeout)
+
+            with self.subTest(value=value), patch.dict("os.environ", {} if value is None else {"API_URL": value}):
+                if value is None:
+                    os.environ.pop("API_URL", None)  # patch.dict가 끝날 때 원래 값으로 되돌린다
+                GodService(transport).run({"experiment_id": 1, "turns": 2})
+            self.assertEqual(backend, [f"{expected}/internal/experiments/1/turns"] * 2)
+            self.assertEqual(len(city.cities), 2 * 5)  # City 주소는 그대로 Compose 주소
 
 
 class HealthTests(unittest.TestCase):

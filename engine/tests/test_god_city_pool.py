@@ -28,7 +28,16 @@ class VariablePoolTests(unittest.TestCase):
             for city, url in pool.urls.items():
                 name = url.removeprefix("http://").split(":")[0]
                 pod = api.objects["pods", name]
-                self.assertEqual(pod["spec"]["containers"][0]["env"], [{"name": "CITY_ID", "value": str(city)}])
+                env = pod["spec"]["containers"][0]["env"]
+                self.assertEqual(env[0], {"name": "CITY_ID", "value": str(city)})
+                # LLM 설정은 값 없이 Secret 참조만 넣고, Secret이 없어도 Pod가 뜨도록 optional로 둔다.
+                # City(engine/city/ai.py)가 읽는 LLM 설정 전부
+                self.assertEqual([e["name"] for e in env[1:]], ["LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "LLM_JSON_MODE",
+                                                                "LLM_REASONING_EFFORT", "LLM_TIMEOUT"])
+                for e in env[1:]:
+                    self.assertNotIn("value", e)
+                    self.assertEqual(e["valueFrom"]["secretKeyRef"],
+                                     {"name": "city-llm", "key": e["name"], "optional": True})
                 self.assertEqual(pod["metadata"]["namespace"], NAMESPACE)
                 self.assertEqual(api.objects["services", name]["spec"]["selector"][OWNER_LABEL], pool.owner)
             pool.cleanup()
@@ -49,6 +58,26 @@ class VariablePoolTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pool.start(game_id, 5)
             self.assertEqual((api.objects, pool.urls, len(api.calls)), before)
+
+    def test_run_kind_names_annotation_and_three_city_minimum(self):
+        """실험용 Pool은 run- 이름으로 3~7개를 만들고, 게임용은 기존대로 5개 미만을 거부한다."""
+        for n in (3, 4, 7):
+            api = FakeAPI()
+            pool = CityPool(api, "city:test", transport=city_request, kind="run")
+            pool.start(9, n)
+            self.assertEqual(set(pool.urls), set(range(1, n + 1)))
+            for (kind, name), obj in api.objects.items():
+                self.assertTrue(name.startswith(f"run-{pool.owner[:12]}-city-"))
+                self.assertEqual(obj["metadata"]["annotations"], {"byzantine-engine/run-id": "9"})
+            pool.cleanup()
+            self.assertFalse(api.objects)
+        for kind, values in (("run", (2, 8)), ("game", (3, 4))):
+            pool = CityPool(FakeAPI(), "city:test", transport=city_request, kind=kind)
+            for value in values:
+                with self.subTest(kind=kind, value=value), self.assertRaisesRegex(ValueError, "n_cities"):
+                    pool.start(1, value)
+        with self.assertRaisesRegex(ValueError, "kind"):
+            CityPool(FakeAPI(), "city:test", kind="experiment")
 
     def test_creation_failure_and_lost_response_clean_every_count(self):
         for n in (5, 6, 7):

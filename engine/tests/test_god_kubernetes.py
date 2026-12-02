@@ -13,6 +13,7 @@ from god import main
 from god.game import Game, GameConfig
 from god.kubernetes import CityPool, MANAGED_LABEL, NAMESPACE, OWNER_LABEL, configured_pool
 from god.simulation import GodService
+from god_helpers import Transport
 
 
 class FakeAPI:
@@ -219,7 +220,7 @@ class DynamicGameTests(unittest.TestCase):
         self.assertIsNone(main.game)
         self.assertFalse(self.api.objects)
 
-    def test_new_game_replaces_resources_and_run_is_explicitly_unavailable(self):
+    def test_new_game_replaces_resources(self):
         main.start_game({"game_id": 1})
         names = set(self.api.objects)
         main.start_game({"game_id": 2})
@@ -227,10 +228,71 @@ class DynamicGameTests(unittest.TestCase):
         with self.assertRaises(HttpError) as error:
             main.get_game(None, "1")
         self.assertEqual(error.exception.status, 404)
-        with self.assertRaises(HttpError) as error:
-            main.run({"experiment_id": 1})
-        self.assertEqual(error.exception.status, 503)
         self.pool.cleanup()
+
+
+class RunTransport(Transport):
+    """실험용 Pool 주소(run-...-city-N)를 기존 대역 City로 보내고 health에 답하는 기능"""
+
+    def __call__(self, method, url, data=None, timeout=1):
+        if "-city-" in url:
+            city = int(url.split("-city-")[1].split(":")[0])
+            if method == "GET":
+                return {"city": city, "ok": True}
+            url = f"http://city-{city}:8000/{url.rsplit('/', 1)[1]}"
+        return super().__call__(method, url, data, timeout)
+
+
+class DynamicRunTests(unittest.TestCase):
+    """Kubernetes 모드의 /run이 실험마다 City를 만들고 지우는지 검사하는 기능"""
+
+    def setUp(self):
+        self.api, self.transport = FakeAPI(), RunTransport()
+        self.pool = CityPool(self.api, "city:test", transport=self.transport, kind="run")
+
+    def test_results_match_fixed_addresses_and_cities_are_removed(self):
+        for n in (3, 5, 7):
+            body = {"experiment_id": n, "seed": 42, "turns": 3, "n_cities": n, "byzantine_count": 1}
+            with self.subTest(n=n), patch("god.simulation.N_CITIES", 7):
+                fixed = Transport()
+                GodService(fixed).run(body)
+                created = len(self.api.calls)
+                self.assertEqual(GodService(self.transport).run(body, self.pool), {"ok": True})
+                self.assertEqual(self.transport.turns[-3:], fixed.turns)
+                pods = [c for c in self.api.calls[created:] if c[:2] == ("POST", "pods")]
+                self.assertEqual(len(pods), n)
+                self.assertFalse(self.api.objects)
+                self.assertFalse(self.pool.urls)
+
+    def test_city_failure_still_removes_cities(self):
+        self.transport.fail_city = 2
+        with self.assertRaisesRegex(RuntimeError, "experiment 1 failed"):
+            GodService(self.transport).run({"experiment_id": 1, "turns": 2}, self.pool)
+        self.assertFalse(self.api.objects)
+
+    def test_cleanup_failure_after_success_keeps_result_and_retries_next_time(self):
+        self.api.fail_delete = True
+        service = GodService(self.transport)
+        with self.assertLogs("god.simulation", "ERROR") as logs:
+            self.assertEqual(service.run({"experiment_id": 1, "turns": 1}, self.pool), {"ok": True})
+        self.assertIn("City cleanup failed", logs.output[-1])
+        self.assertEqual(len(self.api.objects), 10)
+        self.api.fail_delete = False
+        self.assertEqual(service.run({"experiment_id": 2, "turns": 1}, self.pool), {"ok": True})
+        self.assertFalse(self.api.objects)
+
+    def test_run_during_game_keeps_game_cities(self):
+        game_pool = CityPool(self.api, "city:test", transport=city_request)
+        both = lambda method, url, data=None, timeout=1: (
+            city_request if "//game-" in url else self.transport)(method, url, data, timeout)
+        with patch.object(main, "city_pool", game_pool), patch.object(main, "run_pool", self.pool), \
+                patch.object(main, "game", None), patch.object(main, "service", GodService(both)):
+            main.start_game({"game_id": 1, "player": "bot", "max_turns": 2})
+            game_cities = set(self.api.objects)
+            self.assertEqual(main.run({"experiment_id": 1, "turns": 2, "n_cities": 3}), {"ok": True})
+            self.assertEqual(set(self.api.objects), game_cities)
+            self.assertFalse(main.play_turn({"turn": 1, "claims": {}}, "1")["game_over"])
+            game_pool.cleanup()
 
 
 if __name__ == "__main__":

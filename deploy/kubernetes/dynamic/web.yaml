@@ -1,0 +1,16 @@
+# 웹(Compose의 api)에서 Kubernetes의 God을 부를 수 있게 노드 포트 30080으로 연다.
+# engine.yaml을 먼저 적용한 뒤 사용한다. 게임만 검사할 때는 필요 없다.
+# Docker Desktop에서는 호스트의 localhost:30080, 컨테이너에서는 host.docker.internal:30080으로 접근한다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: god-web
+  namespace: byzantine-engine-dynamic
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/instance: god-dynamic
+  ports:
+    - port: 8000
+      targetPort: http
+      nodePort: 30080

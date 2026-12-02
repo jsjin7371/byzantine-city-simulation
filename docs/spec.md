@@ -199,6 +199,7 @@ FastAPI 기본 형식: `{"detail": "experiment 99 not found"}`
 - `seed`: 엔진이 `random.Random(seed)`로 정답·비잔틴 도시·힌트를 만들고, City에는 도시별 seed를 나눠 준다. City는 이 seed로 누락·조작 난수를 초기화하므로, 같은 seed면 누락·조작 결과까지 같다.
 - God은 실험을 **한 번에 하나만** 실행한다. 그래서 API가 `POST /experiments` 단계에서 실행 중인 실험이 있으면 `409`로 거절하고, God에는 항상 한 번에 하나의 `/run`만 보낸다.
 - 한 번 시도한 `experiment_id`는 다시 실행하지 않는다 (API는 항상 새 id로 요청).
+- Kubernetes 동적 모드(`CITY_RUNTIME=kubernetes`)에서는 미리 띄운 City 대신 실험마다 `n_cities`개(3~7)의 City Pod를 만들고, 성공·실패와 관계없이 `/run`이 끝나기 전에 지운다. 게임용 City와 따로 관리한다. 턴 결과는 `API_URL`(기본 `http://api:8000`)로 보낸다. 실행 방법은 `deploy/kubernetes/dynamic/README.md`의 웹 연결을 본다.
 
 ### ② God → API: POST /internal/experiments/{experiment_id}/turns
 
@@ -478,7 +479,7 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 God 게임 엔진은 `n_cities` 기본 5, 정수 5~7을 지원한다. 도시 ID는 `1..n_cities`이고, `ring`의 양 끝은 연결된다.
 정보 공유·고발 투표·승패는 기존 규칙을 유지하며 과반은 정상 시민 수의 절반 초과다. 정확도 분모도 정상 시민 수다.
 실험 `/run`의 기존 도시 수 기능과 별개이며, 기본 Compose와 고정 Kubernetes는 City 5개를 유지한다. 선택형 `deploy/docker-compose.cities-7.yml`은 City 6·7을 추가하고 God·Backend N_CITIES를 7로 맞춘다.
-동적 CityPool은 요청한 5~7개 Pod·Service를 생성하고 Ready·CITY_ID·health를 확인한다. `CITY_MAX_CITIES`가 실행 상한이다. 종료·교체·생성 및 통신 실패 시 소유 namespace·라벨·UID를 확인해 정리한다. 활성 게임 한 개 제한은 유지한다. 동적 `/health`는 실제 생성한 도시를 검사하며 비활성·정리 후에는 `{"ok":true,"cities":{}}`다. 고정 모드는 준비된 CITY_IDS를 검사한다. `ok`만으로 모든 City가 준비됐다고 판단하지 않는다.
+동적 CityPool은 요청한 5~7개 Pod·Service를 생성하고 Ready·CITY_ID·health를 확인한다. 실험 `/run`은 별도의 실험용 CityPool(`run-` 이름, 3~7개)을 쓰므로 활성 게임의 City에 영향을 주지 않는다. `CITY_MAX_CITIES`가 실행 상한이다. 종료·교체·생성 및 통신 실패 시 소유 namespace·라벨·UID를 확인해 정리한다. 활성 게임 한 개 제한은 유지한다. 동적 `/health`는 실제 생성한 도시를 검사하며 비활성·정리 후에는 `{"ok":true,"cities":{}}`다. 고정 모드는 준비된 CITY_IDS를 검사한다. `ok`만으로 모든 City가 준비됐다고 판단하지 않는다.
 
 - Backend 게임 `GameConfig`에 strict `n_cities` 및 마피아 수 교차 검증·God 전달·JSON 설정 저장과 조회 검증이 필요하다. Mock Game도 같은 도시 수를 사용해야 한다. `max_turns` 연동은 이미 지원하므로 중복 구현하지 않는다.
 - 실험 `ExperimentCreate`는 `n_cities`를 받아 검증하고 God·Mock God에 전달한다.
