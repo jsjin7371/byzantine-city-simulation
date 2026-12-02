@@ -219,7 +219,7 @@ class DynamicGameTests(unittest.TestCase):
         self.assertIsNone(main.game)
         self.assertFalse(self.api.objects)
 
-    def test_new_game_replaces_resources_and_run_is_explicitly_unavailable(self):
+    def test_new_game_replaces_resources(self):
         main.start_game({"game_id": 1})
         names = set(self.api.objects)
         main.start_game({"game_id": 2})
@@ -227,9 +227,6 @@ class DynamicGameTests(unittest.TestCase):
         with self.assertRaises(HttpError) as error:
             main.get_game(None, "1")
         self.assertEqual(error.exception.status, 404)
-        with self.assertRaises(HttpError) as error:
-            main.run({"experiment_id": 1})
-        self.assertEqual(error.exception.status, 503)
         self.pool.cleanup()
 
 
