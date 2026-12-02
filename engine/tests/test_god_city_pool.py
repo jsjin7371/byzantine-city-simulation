@@ -50,6 +50,26 @@ class VariablePoolTests(unittest.TestCase):
                 pool.start(game_id, 5)
             self.assertEqual((api.objects, pool.urls, len(api.calls)), before)
 
+    def test_run_kind_names_annotation_and_three_city_minimum(self):
+        """실험용 Pool은 run- 이름으로 3~7개를 만들고, 게임용은 기존대로 5개 미만을 거부한다."""
+        for n in (3, 4, 7):
+            api = FakeAPI()
+            pool = CityPool(api, "city:test", transport=city_request, kind="run")
+            pool.start(9, n)
+            self.assertEqual(set(pool.urls), set(range(1, n + 1)))
+            for (kind, name), obj in api.objects.items():
+                self.assertTrue(name.startswith(f"run-{pool.owner[:12]}-city-"))
+                self.assertEqual(obj["metadata"]["annotations"], {"byzantine-engine/run-id": "9"})
+            pool.cleanup()
+            self.assertFalse(api.objects)
+        for kind, values in (("run", (2, 8)), ("game", (3, 4))):
+            pool = CityPool(FakeAPI(), "city:test", transport=city_request, kind=kind)
+            for value in values:
+                with self.subTest(kind=kind, value=value), self.assertRaisesRegex(ValueError, "n_cities"):
+                    pool.start(1, value)
+        with self.assertRaisesRegex(ValueError, "kind"):
+            CityPool(FakeAPI(), "city:test", kind="experiment")
+
     def test_creation_failure_and_lost_response_clean_every_count(self):
         for n in (5, 6, 7):
             for failure in (1, 2, 2 * n):
