@@ -71,6 +71,9 @@ kubectl --context $kubeContext -n byzantine-engine-dynamic get pods,services
 같은 설정으로 생성과 검사를 반복하면 출력된 결과 SHA256이 같아야 합니다. 다수결 시민 게임은 고발 없이 7턴을 완료합니다.
 실패 시 `logs deployment/god`와 `get events --sort-by=.metadata.creationTimestamp`를 같은 namespace에서 확인합니다.
 
+CI([engine_kubernetes.yml](../../../.github/workflows/engine_kubernetes.yml))는 PR마다 kind 클러스터에서 위 게임 검사(도시 5·7개)와 웹 실험 검사([run_smoke.py](run_smoke.py), 도시 3·7개)를 실행하고, 실험용 City Pod가 만들어졌다가 모두 지워졌는지 확인합니다.
+웹 실험 검사는 실제 api 대신 테스트용 수신기(`engine/tests/network_receiver.py`)로 결과를 받습니다. 실제 api는 DB에 없는 실험 ID를 거절하므로, 웹 연결 구성에서는 웹 화면으로 확인합니다.
+
 ```powershell
 python -m unittest discover -s engine/tests -p 'test_*.py' -v
 python -m unittest discover -s deploy/kubernetes -p 'test_*.py' -v
