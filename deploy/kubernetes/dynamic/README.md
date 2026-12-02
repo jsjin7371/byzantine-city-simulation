@@ -74,6 +74,9 @@ City Pod는 삭제될 때 `Completed`로 끝납니다. `Error`로 보이면 종�
 
 실제 클러스터 확인: 2026-12-02 Docker Desktop Kubernetes(kubeadm, v1.36.1, 노드 1개)에서 위 7개 도시 생성·7턴 검사·삭제를 통과했습니다.
 
+CI([engine_kubernetes.yml](../../../.github/workflows/engine_kubernetes.yml))는 PR마다 kind 클러스터에서 위 게임 검사(도시 5·7개)와 웹 실험 검사([run_smoke.py](run_smoke.py), 도시 3·7개)를 실행하고, 실험용 City Pod가 만들어졌다가 모두 지워졌는지 확인합니다.
+웹 실험 검사는 실제 api 대신 테스트용 수신기(`engine/tests/network_receiver.py`)로 결과를 받습니다. 실제 api는 DB에 없는 실험 ID를 거절하므로, 웹 연결 구성에서는 웹 화면으로 확인합니다.
+
 ```powershell
 python -m unittest discover -s engine/tests -p 'test_*.py' -v
 python -m unittest discover -s deploy/kubernetes -p 'test_*.py' -v
