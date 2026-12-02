@@ -22,7 +22,7 @@ God 한 개가 게임 시작 시 요청한 수만큼 City Pod와 Service를 만�
 - 게임별 호출 주소만 바꾸므로 `/init`이 필요 없는 기존 `/games` City 규격을 사용합니다.
 - `/run`(웹 실험)은 실험마다 `run-`으로 시작하는 City Pod를 도시 수(3~7)만큼 만들고, 성공·실패와 관계없이 끝나면 지웁니다. 게임용 City(`game-`)와 따로 관리하므로 게임 도중 실험이 들어와도 게임 City를 지우지 않습니다. 웹과 연결하는 방법은 아래 [웹 연결](#웹-연결)을 봅니다.
 - 실험이 끝난 뒤 City 삭제만 실패하면 저장된 결과를 실패로 바꾸지 않고 God 로그에 남기며, 남은 자원은 다음 실험 시작 때 다시 정리합니다.
-- AI용 비밀키는 City Pod에 전달하지 않습니다. 이 모드의 AI 시민은 가짜 LLM으로 동작합니다.
+- AI 시민용 LLM 설정은 Secret `city-llm`에서 City Pod가 직접 읽습니다. God은 값을 읽지 않습니다. Secret이 없으면 Compose에서 `.env`를 비운 것처럼 가짜 LLM으로 동작합니다. 만드는 방법은 아래 [AI 시민 LLM 키](#ai-시민-llm-키)를 봅니다.
 - God 강제 종료·컨테이너 재시작 시 메모리 게임과 자원 목록은 사라집니다. 남은 City의 자동 복구·회수는 아직 지원하지 않습니다.
   게임을 방치해도 자동 종료하지 않습니다. 검사 후 아래 정리 절차로 전용 자원을 확인합니다.
 - 이 Role은 Kubernetes 보안 정책으로 이름 접두사까지 제한하지는 않습니다. 전용 namespace에 다른 프로젝트를 배포하지 않습니다.
@@ -74,6 +74,18 @@ kubectl --context $kubeContext -n byzantine-engine-dynamic get pods,services
 ```powershell
 python -m unittest discover -s engine/tests -p 'test_*.py' -v
 python -m unittest discover -s deploy/kubernetes -p 'test_*.py' -v
+```
+
+## AI 시민 LLM 키
+
+저장소 루트 `.env`의 `LLM_API_KEY`·`LLM_BASE_URL`·`LLM_MODEL`만 Secret으로 옮깁니다. 값은 화면에 출력되지 않습니다.
+값을 따옴표로 감싸지 않습니다(따옴표도 값에 포함됩니다). Secret은 Pod를 만들 때 읽으므로 바꾼 뒤 시작하는 게임·실험부터 적용됩니다.
+
+```powershell
+$llmEnv = New-TemporaryFile
+Select-String -Path .env -Pattern '^LLM_(API_KEY|BASE_URL|MODEL)=' | ForEach-Object Line | Set-Content -Encoding ascii $llmEnv
+kubectl --context $kubeContext -n byzantine-engine-dynamic create secret generic city-llm --from-env-file=$llmEnv
+Remove-Item $llmEnv
 ```
 
 ## 웹 연결
