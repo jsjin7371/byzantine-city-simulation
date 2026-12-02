@@ -162,7 +162,7 @@ FastAPI 기본 형식: `{"detail": "experiment 99 not found"}`
 
 `422`의 `detail`은 두 가지 형식이다. 프론트는 둘 다 처리해야 한다.
 - 입력값 범위·형식 오류: 배열 (`[{"loc": ["body", "turns"], "msg": "..."}]`)
-- `byzantine_count`가 도시 수 초과, `/compare`의 `ids` 개수 오류: 문자열 (`"ids must contain 2 to 5 distinct experiments"`)
+- `byzantine_count`가 도시 수 초과, `n_cities`가 서버 `N_CITIES` 초과, `/compare`의 `ids` 개수 오류: 문자열 (예: `"ids must contain 2 to 5 distinct experiments"`)
 
 | 코드 | 상황 |
 |---|---|

@@ -7,12 +7,19 @@
 |---|---|
 | 실험 모드 | `실험 설정`에서 도시 수(3~7곳)와 조건을 정해 실행하고, `결과 탐색`에서 턴별 결과를 보고, `실험 비교`에서 비교합니다 |
 | AI 주민을 속여라 | 주민(`다수결`·`눈치`·`AI`)을 고르고 마피아가 되어 고른 날 수(5·7·10일) 동안 쪽지를 보냅니다. 재판에서 지목되지 않고 마지막 밤에 주민 과반이 날씨와 반대로 움직이면 이깁니다. 결과 화면은 판을 이론으로 해석하고 이론 책으로 연결합니다 |
-| 이론 실험실 | 게임 시작 화면에서 들어갑니다. 시나리오 넷(감시의 눈, 고리 마을, 신뢰를 되찾는 법, 고집쟁이 동료)으로 이론을 직접 확인합니다 |
+| 이론 실험실 | 게임 시작 화면에서 들어갑니다. 시나리오 넷(감시의 눈, 고리 마을, 신뢰를 되찾는 법, 고집쟁이 동료)에서 이중 발언·연결도 조건·온오프 공격·완고한 행위자 이론을 직접 플레이하며 확인합니다. 각 시나리오의 실제 사례와 목표 달성 해설을 보고, `이론 읽기`로 정의·정리·참고 문헌을 담은 이론 책을 열 수 있습니다 |
 
 > 경기대학교 2026-2 오픈소스 · 5팀 (사공우혁, 장민서, 장성진, 최서연, 우재원)
 
 ## 화면
 
+### 실험
+| 실험 설정 | 결과 탐색 | 실험 비교 |
+|:---:|:---:|:---:|
+| <a href="docs/images/experiment-setup.png"><img src="docs/images/experiment-setup.png" alt="실험 설정 화면" width="300"></a> | <a href="docs/images/experiment-results.png"><img src="docs/images/experiment-results.png" alt="결과 탐색 화면" width="300"></a> | <a href="docs/images/experiment-compare.png"><img src="docs/images/experiment-compare.png" alt="실험 비교 화면" width="300"></a> |
+| 도시 수·비잔틴 도시 수·턴과<br>오류율을 정하고 네트워크를 미리 봅니다 | 턴마다 어느 도시가 틀렸는지와<br>정확도·도시별 메시지를 봅니다 | 조건이 다른 실험을 나란히 놓고<br>네트워크와 정확도 차이를 비교합니다 |
+
+### 게임
 | 시작 | 마을 보드 | 결과 |
 |:---:|:---:|:---:|
 | <a href="docs/images/game-start.png"><img src="docs/images/game-start.png" alt="게임 시작 화면" width="300"></a> | <a href="docs/images/game-board.png"><img src="docs/images/game-board.png" alt="게임 마을 보드" width="300"></a> | <a href="docs/images/game-result.png"><img src="docs/images/game-result.png" alt="게임 결과 화면" width="300"></a> |
@@ -22,9 +29,9 @@
 
 ## 구조
 
-<img width="912" height="732" alt="byzantine-city-architecture" src="https://github.com/user-attachments/assets/e106ffd2-2a69-47b4-9cba-c8f2b469e7cc" />
+<img src="docs/images/architecture.png" alt="비잔틴 도시 시뮬레이션 구조" width="760">
 
-그림은 기본 구성(City 5개)의 실험 흐름입니다. 게임 흐름과 네트워크 구분은 아래에 있습니다.
+그림은 Docker Compose 구성입니다. 화살표 색은 네트워크를, 파란 점선은 엔진을 Kubernetes에 따로 올렸을 때를 나타냅니다.
 
 
 1. 화면에서 실험을 만들면 api가 설정을 DB에 저장하고 God에 `/run`을 보냅니다.
