@@ -81,7 +81,7 @@ AI 주민에 실제 LLM을 쓰려면 `.env`에 `LLM_API_KEY`, `LLM_BASE_URL`, `L
 
 ## 배포
 `main`에 병합되면 [deploy.yml](.github/workflows/deploy.yml)이 서버에 자동 배포합니다. 서버에서는 Docker Compose로 다시 빌드해 실행합니다.
-Kubernetes에서는 엔진(God·City)만 실행합니다. Pod를 고정하는 방식은 [deploy/kubernetes README](deploy/kubernetes/README.md), 게임마다 City를 만드는 방식은 [deploy/kubernetes/dynamic README](deploy/kubernetes/dynamic/README.md)를 봅니다.
+Kubernetes에서는 엔진(God·City)만 실행합니다. Pod를 고정하는 방식은 [deploy/kubernetes README](deploy/kubernetes/README.md), 게임·웹 실험마다 City를 만드는 방식과 웹 연결은 [deploy/kubernetes/dynamic README](deploy/kubernetes/dynamic/README.md)를 봅니다.
 
 ## 브랜치
 ```
