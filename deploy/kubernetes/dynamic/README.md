@@ -78,12 +78,12 @@ python -m unittest discover -s deploy/kubernetes -p 'test_*.py' -v
 
 ## AI 시민 LLM 키
 
-저장소 루트 `.env`의 `LLM_API_KEY`·`LLM_BASE_URL`·`LLM_MODEL`만 Secret으로 옮깁니다. 값은 화면에 출력되지 않습니다.
+저장소 루트 `.env`의 `LLM_`로 시작하는 줄(`LLM_API_KEY`·`LLM_BASE_URL`·`LLM_MODEL`·`LLM_JSON_MODE`·`LLM_REASONING_EFFORT`·`LLM_TIMEOUT`)만 Secret으로 옮깁니다. 값은 화면에 출력되지 않습니다.
 값을 따옴표로 감싸지 않습니다(따옴표도 값에 포함됩니다). Secret은 Pod를 만들 때 읽으므로 바꾼 뒤 시작하는 게임·실험부터 적용됩니다.
 
 ```powershell
 $llmEnv = New-TemporaryFile
-Select-String -Path .env -Pattern '^LLM_(API_KEY|BASE_URL|MODEL)=' | ForEach-Object Line | Set-Content -Encoding ascii $llmEnv
+Select-String -Path .env -Pattern '^LLM_(API_KEY|BASE_URL|MODEL|JSON_MODE|REASONING_EFFORT|TIMEOUT)=' | ForEach-Object Line | Set-Content -Encoding ascii $llmEnv
 kubectl --context $kubeContext -n byzantine-engine-dynamic create secret generic city-llm --from-env-file=$llmEnv
 Remove-Item $llmEnv
 ```

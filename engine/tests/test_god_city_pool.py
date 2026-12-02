@@ -31,7 +31,9 @@ class VariablePoolTests(unittest.TestCase):
                 env = pod["spec"]["containers"][0]["env"]
                 self.assertEqual(env[0], {"name": "CITY_ID", "value": str(city)})
                 # LLM 설정은 값 없이 Secret 참조만 넣고, Secret이 없어도 Pod가 뜨도록 optional로 둔다.
-                self.assertEqual([e["name"] for e in env[1:]], ["LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"])
+                # City(engine/city/ai.py)가 읽는 LLM 설정 전부
+                self.assertEqual([e["name"] for e in env[1:]], ["LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "LLM_JSON_MODE",
+                                                                "LLM_REASONING_EFFORT", "LLM_TIMEOUT"])
                 for e in env[1:]:
                     self.assertNotIn("value", e)
                     self.assertEqual(e["valueFrom"]["secretKeyRef"],
