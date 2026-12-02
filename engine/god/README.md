@@ -367,6 +367,7 @@ python -m unittest discover -s engine/tests -p "test_*.py" -v
 | `test_city_game.py` | City 게임 판단 |
 | `test_city_ai.py` | City AI 시민 (가짜 LLM) |
 | `test_god_city_count.py` | 가변 도시 수·수용량·투표·모의 LLM·정보 독립성 |
+| `test_god_city_pool.py` | 가변 CityPool 수용량·자원 정리·health·namespace 격리 |
 | `test_god_simulation.py` | God 시뮬레이션 규칙 |
 | `test_god_validation.py` | God 실험 설정 검증 |
 | `test_god_service.py` | God 실행·장애 처리와 상태 조회 |
