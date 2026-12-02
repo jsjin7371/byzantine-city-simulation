@@ -128,7 +128,7 @@
   <text x="815" y="460" text-anchor="middle" font-weight="bold">Kubernetes API</text>
   <text x="815" y="478" text-anchor="middle" font-size="12" fill="#326CE5">Kubernetes 실행 시</text>
   <line x1="662" y1="464" x2="728" y2="464" stroke="#326CE5" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#a-k8s)"/>
-  <text x="815" y="510" text-anchor="middle" font-size="12" fill="#326CE5">게임마다 City Pod</text>
-  <text x="815" y="526" text-anchor="middle" font-size="12" fill="#326CE5">5~7개 생성·삭제</text>
+  <text x="815" y="510" text-anchor="middle" font-size="12" fill="#326CE5">게임마다 City Pod 생성·삭제</text>
+  <text x="815" y="526" text-anchor="middle" font-size="12" fill="#326CE5">(엔진 게임 기준 5~7개)</text>
   <text x="52" y="674" fill="#326CE5" font-weight="bold">Kubernetes: 엔진만 배포, api 없이 게임만 실행</text>
 </svg>
