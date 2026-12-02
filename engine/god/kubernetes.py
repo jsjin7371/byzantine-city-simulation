@@ -37,7 +37,7 @@ class KubernetesAPI:
         """Pod와 Service에 한정해 JSON 요청을 보내는 기능"""
         if kind not in ("pods", "services"):
             raise ValueError("Unsupported Kubernetes resource")
-        if body is not None and kind in ("pods", "services") and method == "POST":
+        if body is not None and method == "POST":
             if body.get("metadata", {}).get("namespace") != self.namespace:
                 raise ValueError("Kubernetes resource namespace mismatch")
         path = f"/api/v1/namespaces/{self.namespace}/{kind}" + (f"/{name}" if name else "")
