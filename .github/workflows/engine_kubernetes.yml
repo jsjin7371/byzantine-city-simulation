@@ -1,0 +1,141 @@
+name: Engine Kubernetes
+
+# 실제 Kubernetes(kind)에서 동적 City를 검사한다.
+# 게임(/games)과 웹 실험(/run)이 City Pod를 만들고 끝나면 지우는지 확인한다.
+# 웹 실험 결과는 api 대신 클러스터 안의 테스트용 수신기(engine/tests/network_receiver.py)가 받는다.
+on:
+  pull_request:
+    branches: [develop, "release/**", main]
+    paths:
+      - "engine/**"
+      - "deploy/kubernetes/**"
+      - ".github/workflows/engine_kubernetes.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLUSTER: engine-${{ github.run_id }}-${{ github.run_attempt }}
+      NS: byzantine-engine-dynamic
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: kind 클러스터 만들기
+        run: |
+          if ! command -v kind >/dev/null; then
+            curl -fsSLo kind https://kind.sigs.k8s.io/dl/v0.29.0/kind-linux-amd64
+            sudo install -m 0755 kind /usr/local/bin/kind
+          fi
+          kind version
+          kubectl version --client
+          kind create cluster --name "$CLUSTER" --wait 120s
+
+      - name: 엔진 이미지 빌드와 클러스터에 넣기
+        run: |
+          docker build -f engine/Dockerfile.god -t byzantine-god:k8s-dynamic engine
+          docker build -f engine/Dockerfile.city -t byzantine-city:k8s-dynamic engine
+          kind load docker-image byzantine-god:k8s-dynamic byzantine-city:k8s-dynamic --name "$CLUSTER"
+
+      - name: 동적 엔진과 테스트용 결과 수신기 배포
+        run: |
+          kubectl apply -f deploy/kubernetes/dynamic/engine.yaml
+          kubectl -n "$NS" create configmap receiver --from-file=engine/tests/network_receiver.py
+          kubectl apply -f - <<'EOF'
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: receiver
+            namespace: byzantine-engine-dynamic
+            labels:
+              app.kubernetes.io/instance: test-receiver
+          spec:
+            automountServiceAccountToken: false
+            containers:
+              - name: receiver
+                image: byzantine-city:k8s-dynamic
+                imagePullPolicy: IfNotPresent
+                command: ["python", "/receiver/network_receiver.py"]
+                env:
+                  - name: N_CITIES
+                    value: "7"
+                ports:
+                  - containerPort: 8000
+                readinessProbe:
+                  httpGet:
+                    path: /health
+                    port: 8000
+                  periodSeconds: 2
+                volumeMounts:
+                  - name: receiver
+                    mountPath: /receiver
+            volumes:
+              - name: receiver
+                configMap:
+                  name: receiver
+          ---
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: receiver
+            namespace: byzantine-engine-dynamic
+          spec:
+            selector:
+              app.kubernetes.io/instance: test-receiver
+            ports:
+              - port: 8000
+                targetPort: 8000
+          EOF
+          # 실험 결과를 호스트 api 대신 클러스터 안 수신기로 보낸다.
+          kubectl -n "$NS" set env deployment/god API_URL=http://receiver:8000
+          kubectl -n "$NS" rollout status deployment/god --timeout=120s
+          kubectl -n "$NS" wait --for=condition=Ready pod/receiver --timeout=120s
+          # Pod가 Ready여도 Service 주소가 새 Pod로 바뀌기 전에는 연결이 거부될 수 있어 실제 응답을 기다린다.
+          kubectl -n "$NS" exec deployment/god -- python -c "
+          import time
+          from common.http import request
+          for url in ('http://god:8000/health', 'http://receiver:8000/health'):
+              for _ in range(60):
+                  try:
+                      request('GET', url, timeout=2)
+                      break
+                  except OSError:
+                      time.sleep(1)
+              else:
+                  raise SystemExit(url + ' did not respond')
+          "
+
+      - name: 게임 검사 (도시 5·7개)
+        run: |
+          for n in 5 7; do
+            kubectl -n "$NS" exec deployment/god -- python -c "from common.http import request; request('POST', 'http://god:8000/games', {'game_id': 1, 'seed': 42, 'player': 'bot', 'citizen_type': 'majority', 'n_cities': $n, 'max_turns': 3}, timeout=180)"
+            kubectl -n "$NS" exec -i deployment/god -- python - < deploy/kubernetes/dynamic/game_smoke.py
+          done
+
+      - name: 웹 실험 검사 (도시 3·7개)
+        run: kubectl -n "$NS" exec -i deployment/god -- python - 3 7 < deploy/kubernetes/dynamic/run_smoke.py
+
+      - name: 실험용 City Pod 생성·삭제 확인
+        run: |
+          created=$(kubectl -n "$NS" get events --field-selector reason=Scheduled \
+            -o jsonpath='{range .items[*]}{.involvedObject.name}{"\n"}{end}' | grep -c '^run-')
+          left=$(kubectl -n "$NS" get pods -l app.kubernetes.io/managed-by=god-dynamic -o name | wc -l)
+          echo "실험용 City Pod 생성 ${created}개(기대 10개), 남은 동적 Pod ${left}개(기대 0개)"
+          test "$created" -eq 10
+          test "$left" -eq 0
+
+      - name: 실패 로그 출력
+        if: failure()
+        run: |
+          kubectl -n "$NS" get pods,services -o wide || true
+          kubectl -n "$NS" get events --sort-by=.metadata.creationTimestamp || true
+          kubectl -n "$NS" logs deployment/god --tail=200 || true
+          kubectl -n "$NS" logs pod/receiver --tail=50 || true
+
+      - name: 검사 환경 정리
+        if: always()
+        run: kind delete cluster --name "$CLUSTER"
