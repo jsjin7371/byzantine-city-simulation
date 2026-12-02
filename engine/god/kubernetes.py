@@ -16,6 +16,10 @@ NAMESPACE = "byzantine-engine-dynamic"
 OWNER_LABEL = "byzantine-engine/run"
 MANAGED_LABEL = "app.kubernetes.io/managed-by"
 TOKEN_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
+# AI 시민용 LLM 설정을 담은 Secret. City Pod가 직접 읽고 God은 값을 모른다.
+# optional이라 Secret이 없으면 키 없이 떠서 City가 가짜 LLM을 쓴다 (Compose에서 .env를 비운 것과 같음).
+LLM_SECRET = "city-llm"
+LLM_ENV = ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL")
 # 용도별 최소 도시 수. 이름 앞에도 붙인다. 게임은 기존대로 5개, 실험(/run)은 ring 이웃 조건인 3개부터.
 MIN_CITIES = {"game": N, "run": 3}
 
@@ -98,7 +102,10 @@ class CityPool:
                                 "terminationGracePeriodSeconds": 2,
                                 "containers": [{"name": "city", "image": self.image,
                                                 "imagePullPolicy": "IfNotPresent",
-                                                "env": [{"name": "CITY_ID", "value": str(city)}],
+                                                "env": [{"name": "CITY_ID", "value": str(city)}] + [
+                                                    {"name": key, "valueFrom": {"secretKeyRef": {
+                                                        "name": LLM_SECRET, "key": key, "optional": True}}}
+                                                    for key in LLM_ENV],
                                                 "ports": [{"containerPort": 8000}],
                                                 "readinessProbe": {"httpGet": {"path": "/health", "port": 8000},
                                                                    "periodSeconds": 2, "timeoutSeconds": 2},

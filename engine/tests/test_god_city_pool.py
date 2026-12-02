@@ -28,7 +28,14 @@ class VariablePoolTests(unittest.TestCase):
             for city, url in pool.urls.items():
                 name = url.removeprefix("http://").split(":")[0]
                 pod = api.objects["pods", name]
-                self.assertEqual(pod["spec"]["containers"][0]["env"], [{"name": "CITY_ID", "value": str(city)}])
+                env = pod["spec"]["containers"][0]["env"]
+                self.assertEqual(env[0], {"name": "CITY_ID", "value": str(city)})
+                # LLM 설정은 값 없이 Secret 참조만 넣고, Secret이 없어도 Pod가 뜨도록 optional로 둔다.
+                self.assertEqual([e["name"] for e in env[1:]], ["LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"])
+                for e in env[1:]:
+                    self.assertNotIn("value", e)
+                    self.assertEqual(e["valueFrom"]["secretKeyRef"],
+                                     {"name": "city-llm", "key": e["name"], "optional": True})
                 self.assertEqual(pod["metadata"]["namespace"], NAMESPACE)
                 self.assertEqual(api.objects["services", name]["spec"]["selector"][OWNER_LABEL], pool.owner)
             pool.cleanup()
