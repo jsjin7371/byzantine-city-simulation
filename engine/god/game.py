@@ -12,7 +12,8 @@ from dataclasses import asdict, dataclass
 from common.http import HttpError
 from god.simulation import DECISION_OF, OPPOSITE_TRUTH, neighbors
 
-N, TURNS, THRESHOLD = 5, 7, 60  # 도시 수, 턴 수, 투표가 열리는 의심도
+N, TURNS, THRESHOLD = 5, 7, 60  # 기본 도시 수, 턴 수, 투표가 열리는 의심도
+MAX_GAME_CITIES = 7
 MAX_GAME_TURNS = 20  # 기존 실험과 같은 상한으로 게임별 실행량을 제한한다.
 OPPOSITE = {"evacuate": "stay", "stay": "evacuate"}
 CHOICES = {"connection": ("all", "ring"), "citizen_type": ("majority", "wary", "ai"),
@@ -31,11 +32,18 @@ class GameConfig:
     sensor_error: float = 0.1
     seed: int | None = None
     max_turns: int = TURNS
+    n_cities: int = N
 
     def __post_init__(self):
-        """게임별 최대 턴 수의 형식과 범위를 검증하는 기능"""
+        """게임별 도시 수·마피아 수·최대 턴 수를 검증하는 기능"""
         if type(self.max_turns) is not int or not 1 <= self.max_turns <= MAX_GAME_TURNS:
             raise HttpError(422, f"invalid max_turns: expected integer in 1..{MAX_GAME_TURNS}")
+        if type(self.n_cities) is not int or not N <= self.n_cities <= MAX_GAME_CITIES:
+            raise HttpError(422, f"invalid n_cities: expected integer in {N}..{MAX_GAME_CITIES}")
+        if type(self.mafia_count) is not int or self.mafia_count not in (1, 2):
+            raise HttpError(422, "invalid mafia_count: expected 1 or 2")
+        if self.n_cities - self.mafia_count < 3:
+            raise HttpError(422, "game requires at least 3 citizens")
 
     @classmethod
     def parse(cls, body):
@@ -55,8 +63,6 @@ class GameConfig:
                 raise HttpError(422, f"invalid {name}: expected one of {', '.join(allowed)}")
         if type(config.share_pairs) is not int or config.share_pairs < 1:
             raise HttpError(422, "invalid share_pairs: expected integer >= 1")
-        if type(config.mafia_count) is not int or config.mafia_count not in (1, 2):
-            raise HttpError(422, "invalid mafia_count: expected 1 or 2")
         if config.seed is not None and type(config.seed) is not int:
             raise HttpError(422, "invalid seed: expected integer or null")
         e = config.sensor_error
@@ -88,17 +94,17 @@ class Game:
         self.rng = rng = random.Random(config.seed)  # 정답, 마피아 위치, 힌트, 공유 쌍을 뽑는다
         self.vote_rng = random.Random(None if config.seed is None else f"{config.seed}/vote")  # 동점 투표 전용 (관측과 분리)
         self.truth = rng.choice(["danger", "safe"])
-        mafia = rng.sample(range(1, N + 1), config.mafia_count)
+        mafia = rng.sample(range(1, config.n_cities + 1), config.mafia_count)
         self.player = mafia[0]
-        self.roles = {c: "citizen" for c in range(1, N + 1)}
+        self.roles = {c: "citizen" for c in range(1, config.n_cities + 1)}
         self.roles.update({c: "colleague" for c in mafia[1:]})
         self.roles[self.player] = "player"
-        self.citizens = [c for c in range(1, N + 1) if self.roles[c] == "citizen"]
+        self.citizens = [c for c in range(1, config.n_cities + 1) if self.roles[c] == "citizen"]
         self.turn, self.game_over, self.outcome, self.end_reason = 0, False, None, None
         self.prev = {}  # 시민 → 직전 턴 결정
         self.past = {c: [] for c in self.citizens}  # 시민 → 지난 힌트 (오래된 것부터)
         self.wary = config.citizen_type != "majority"
-        self.suspicion = {c: {str(o): 0 for o in range(1, N + 1) if o != c} for c in self.citizens}
+        self.suspicion = {c: {str(o): 0 for o in range(1, config.n_cities + 1) if o != c} for c in self.citizens}
         self.hints, self.pairs = self._draw_hints(), self._draw_pairs()
 
     def _draw_pairs(self):
@@ -117,7 +123,7 @@ class Game:
         """사람 플레이어가 주장을 보내야 하는 시민 id 문자열. bot이면 없다."""
         if self.config.player == "bot":
             return set()
-        return {str(c) for c in neighbors(self.player, N, self.config.connection) if self.roles[c] == "citizen"}
+        return {str(c) for c in neighbors(self.player, self.config.n_cities, self.config.connection) if self.roles[c] == "citizen"}
 
     def state(self):
         return {"game_id": self.game_id, "config": asdict(self.config), "truth": self.truth,
@@ -159,7 +165,7 @@ class Game:
             else:
                 claim = OPPOSITE[answer]
             return None if claim is None else {"claim": claim, "note": ""}
-        received = {r: {str(s): message(s, r) for s in neighbors(r, N, cfg.connection)} for r in self.citizens}
+        received = {r: {str(s): message(s, r) for s in neighbors(r, cfg.n_cities, cfg.connection)} for r in self.citizens}
 
         # 3. 정보 공유. 쌍은 직전에 공개한 next_share_pairs. 같은 보낸 도시가 쌍의 두 시민에게 다른 주장을 했으면 모순.
         sharing = []
@@ -225,7 +231,7 @@ class Game:
                   {"city": c, "role": "citizen", "hint": hints[str(c)], "received": received[c],
                    "decision": decisions[c], "correct": decisions[c] == answer,
                    "suspicion": replies[c]["suspicion"], "reason": replies[c].get("reason")}
-                  for c in range(1, N + 1)]
+                  for c in range(1, cfg.n_cities + 1)]
         return {"game_id": self.game_id, "turn": t, "truth": self.truth,
                 "accuracy": (len(decisions) - wrong) / len(decisions), "cities": cities, "sharing": sharing, "vote": vote,
                 "game_over": self.game_over, "outcome": self.outcome, "end_reason": self.end_reason,

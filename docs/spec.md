@@ -24,8 +24,8 @@ MVP는 "실행 완료 후 저장된 결과를 턴별로 탐색"하는 방식이�
 
 | 항목 | 값 |
 |---|---|
-| 도시 수 | 5 (확정. 늘릴 때는 엔진팀이 먼저 공유) |
-| 도시 연결 | 원형. 도시 i의 좌측은 i-1, 우측은 i+1 (도시 1의 좌측은 도시 5) |
+| 도시 수 | 기본 5. 실험은 3~`N_CITIES`에서 고를 수 있다 (`n_cities`) |
+| 도시 연결 | 원형. 도시 i의 좌측은 i-1, 우측은 i+1 (도시 1의 좌측은 마지막 도시 `n_cities`) |
 | 정답 `truth`, 힌트 `hint` | `"danger"` / `"safe"` |
 | 결정 `decision`, 받은 값 `from_left`·`from_right` | `"evacuate"`(대피) / `"stay"`(잔류). 받은 값은 누락이면 `null` |
 | 전송 상태 `to_left`·`to_right` | `"normal"` / `"dropped"`(누락) / `"flipped"`(조작) |
@@ -45,7 +45,8 @@ MVP는 "실행 완료 후 저장된 결과를 턴별로 탐색"하는 방식이�
 | `sensor_error` | float | 0.0 ~ 1.0 | 0.1 | 신이 틀린 힌트를 줄 확률 |
 | `drop_rate` | float | 0.0 ~ 1.0 | 0.0 | 메시지 누락 확률 |
 | `flip_rate` | float | 0.0 ~ 1.0 | 0.0 | 메시지 조작 확률 |
-| `byzantine_count` | int | 0 ~ 5 | 1 | 비잔틴(거짓말) 도시 수 |
+| `byzantine_count` | int | 0 ~ `n_cities` | 1 | 비잔틴(거짓말) 도시 수 |
+| `n_cities` | int \| null | 3 ~ `N_CITIES` | `null` | 도시 수. `null`이면 서버 설정값(`N_CITIES`, 기본 5) |
 | `seed` | int \| null | 0 ~ 2³¹-1 | `null` | 랜덤 시드. 같으면 같은 결과, `null`이면 매번 다른 결과 |
 
 범위를 벗어나면 API가 `422`를 돌려준다.
@@ -75,7 +76,8 @@ MVP는 "실행 완료 후 저장된 결과를 턴별로 탐색"하는 방식이�
   "drop_rate": 0.1,
   "flip_rate": 0.0,
   "byzantine_count": 1,
-  "seed": 42
+  "seed": 42,
+  "n_cities": 5
 }
 ```
 
@@ -160,7 +162,7 @@ FastAPI 기본 형식: `{"detail": "experiment 99 not found"}`
 
 `422`의 `detail`은 두 가지 형식이다. 프론트는 둘 다 처리해야 한다.
 - 입력값 범위·형식 오류: 배열 (`[{"loc": ["body", "turns"], "msg": "..."}]`)
-- `byzantine_count`가 도시 수 초과, `/compare`의 `ids` 개수 오류: 문자열 (`"ids must contain 2 to 5 distinct experiments"`)
+- `byzantine_count`가 도시 수 초과, `n_cities`가 서버 `N_CITIES` 초과, `/compare`의 `ids` 개수 오류: 문자열 (예: `"ids must contain 2 to 5 distinct experiments"`)
 
 | 코드 | 상황 |
 |---|---|
@@ -182,15 +184,17 @@ FastAPI 기본 형식: `{"detail": "experiment 99 not found"}`
   "drop_rate": 0.1,
   "flip_rate": 0.0,
   "byzantine_count": 1,
-  "seed": 42
+  "seed": 42,
+  "n_cities": 5
 }
 ```
 - God은 시뮬레이션을 끝까지 돌린 뒤 응답한다. API는 최대 120초 기다린다.
 - 성공: `200` + `{"ok": true}`
 - 실패: `500` + `{"error": "이유"}` (`common/http.py` 기본 동작). API는 이유를 보고 화면용 한국어 문장을 만들어 실험의 `error`에 저장하고, 원문은 뒤에 `(상세: ...)`로 붙인다 (`backend/app/god/client.py`).
   예: `"도시 3에 연결하지 못해 실험을 시작하지 못했습니다. City 컨테이너가 켜져 있는지 확인해 주세요. (상세: God 500: ...)"`
-- 엔진은 모르는 필드가 오면 거부하므로 API는 위 7개 필드만 보낸다.
-- 엔진 전용 선택 필드 (API는 보내지 않음): `n_cities` (3~City 컨테이너 수 `N_CITIES`, 기본 5), `connection` (`"ring"` 기본 / `"all"`). `"all"`이면 턴 결과의 도시 줄은 `from_*`·`to_*` 대신 `received`·`to`(이웃 id 문자열 → 값)를 쓰므로 백엔드 저장 형식과 맞지 않는다 (게임 전용).
+- 엔진은 모르는 필드가 오면 거부하므로 API는 위 8개 필드만 보낸다.
+- `n_cities`는 3~City 컨테이너 수 `N_CITIES`이고, 실험 요청에서 고른 값(없으면 서버 설정값)을 보낸다.
+- 엔진 전용 선택 필드 (API는 보내지 않음): `connection` (`"ring"` 기본 / `"all"`). `"all"`이면 턴 결과의 도시 줄은 `from_*`·`to_*` 대신 `received`·`to`(이웃 id 문자열 → 값)를 쓰므로 백엔드 저장 형식과 맞지 않는다 (게임 전용).
 - God → City `/turn`: 요청 `{"hint", "received": {이웃 id 문자열: 받은 값 | null}}`, 응답 `{"decision", "sent": {이웃 id: 보낸 값 | null}, "to": {이웃 id: 상태}}`. ring의 이웃 순서는 [왼쪽, 오른쪽]이고 God이 이를 `from_left`·`from_right`·`to_left`·`to_right`로 바꿔 보낸다.
 - `seed`: 엔진이 `random.Random(seed)`로 정답·비잔틴 도시·힌트를 만들고, City에는 도시별 seed를 나눠 준다. City는 이 seed로 누락·조작 난수를 초기화하므로, 같은 seed면 누락·조작 결과까지 같다.
 - God은 실험을 **한 번에 하나만** 실행한다. 그래서 API가 `POST /experiments` 단계에서 실행 중인 실험이 있으면 `409`로 거절하고, God에는 항상 한 번에 하나의 `/run`만 보낸다.
@@ -268,10 +272,10 @@ games 1 ─── N game_turns
 
 | 항목 | 값 |
 |---|---|
-| 도시 수 | 5 |
+| 도시 수 | 게임별 `n_cities`, 기본 5, 허용 범위 5~7 정수 |
 | 역할 `role` | `"player"`(플레이어 마피아, 1명) / `"colleague"`(자동 마피아 동료, 항상 정답의 반대) / `"citizen"`(시민) |
-| 시민 | `role == "citizen"`인 도시. 마피아가 1명이면 4명, 2명이면 3명 |
-| 턴 수 | 게임별 `max_turns`, 기본 7, 허용 범위 1~20 정수 |
+| 시민 | `role == "citizen"`인 도시. `n_cities - mafia_count`명이며 최소 3명 |
+| 턴 수 | 게임별 `max_turns`, 기본 7, 허용 범위 1~20 정수. 웹 시작 화면 선택지는 5·7·10 |
 | 누락·조작 | 게임에서는 `drop_rate = flip_rate = 0` 고정 (조작이 가짜 모순을 만들지 않게) |
 | 주장 `claim` | `"evacuate"`(대피, 기획서의 0) / `"stay"`(잔류, 기획서의 1). 기존 `decision`과 같은 값 |
 | 의심도 `suspicion` | 다른 도시 id(문자열) → 0~100 정수. 다수결 시민은 `null` |
@@ -282,6 +286,7 @@ games 1 ─── N game_turns
 
 | 필드 | 값 | 기본값 | 설명 |
 |---|---|---|---|
+| `n_cities` | strict int, 5 ~ 7 | 5 | 게임별 도시 수. 마피아는 기존 1~2명, 정상 시민 최소 3명 |
 | `max_turns` | int, 1 ~ 20 | 7 | 게임별 최대 턴 수. 생략하면 7턴. bool·실수·문자열·null은 거부 |
 | `connection` | `"all"` / `"ring"` | `"all"` | 모두 대화 / 양옆만 |
 | `citizen_type` | `"majority"` / `"wary"` / `"ai"` | `"wary"` | 다수결 / 눈치 / AI 시민. 한 판의 시민은 모두 같은 종류 |
@@ -414,7 +419,7 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 {
   "game_id": 7,
   "config": { "connection": "all", "citizen_type": "wary", "memory": "turn", "share_mode": "pairs",
-              "share_pairs": 1, "mafia_count": 1, "player": "human", "sensor_error": 0.1, "seed": 42, "max_turns": 7 },
+              "share_pairs": 1, "mafia_count": 1, "player": "human", "sensor_error": 0.1, "seed": 42, "max_turns": 7, "n_cities": 5 },
   "truth": "danger",
   "roles": { "1": "citizen", "2": "citizen", "3": "player", "4": "citizen", "5": "citizen" },
   "player_city": 3,
@@ -427,6 +432,7 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 }
 ```
 - `turn`: 끝난 턴 수 (시작 직후 0).
+- `config.n_cities`: 기본 5, strict 정수 5~7. bool·실수·문자열·null·범위 밖 값과 잘못된 마피아 수는 `422`. 고정 실행은 `N_CITIES` 수용량 부족 시 `503`, 동적 Kubernetes는 `CITY_MAX_CITIES`(기본 7, 범위 5~7) 초과 시 `503`. 검증 실패 시 기존 게임·동적 자원을 유지한다. 환경변수는 준비된 City 수를 나타내며 컨테이너를 생성하지 않는다.
 - `config.max_turns`: 이 게임의 최대 턴 수. 기존 요청에 필드가 없으면 7로 저장해 반환한다. 잘못된 값은 게임 교체·Kubernetes 자원 생성 전에 `422`로 거부한다. 기존 `/run`의 `turns`와는 별개다.
 - `claims`: 키는 플레이어와 이웃인 시민 전부. 빠지거나 남으면 `422`. 값은 메시지 객체이고 `claim`은 필수, `note`는 생략 가능(기본 `""`, 엔진은 무시하고 `""`로 저장). `player == "bot"`이면 `{}`.
 - 요청의 `turn`이 `turn + 1`이 아니거나 게임이 끝났으면 `409`. 모르는 `game_id`는 `404`.
@@ -458,14 +464,27 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 
 #### 최대 턴 수 연동
 
-`max_turns`는 God 엔진과 Backend에 반영되어 있고, Frontend는 게임의 `config.max_turns`로 달력·마지막 날을 표시한다. 턴 수를 고르는 화면과 요청 전달은 아직 없어 웹 게임은 기본 7턴으로 동작한다.
+`max_turns`는 God 엔진, Backend, Frontend에 모두 반영되어 있다. 웹 게임은 시작 화면에서 한 판 길이를 5·7·10일 중에 고른다(기본 7). 튜토리얼과 이론 실험실 시나리오는 `max_turns`를 보내지 않아 서버 기본값(7일)으로 진행한다.
 
 - Backend `app/schemas.py`의 `GameConfig`: `max_turns` 기본 7, strict 정수 1~20(범위 밖·bool·실수·문자열·null은 `422`). `create_game()`이 `model_dump()` 결과를 `Game.config`에 저장하고 God에 그대로 전달한다.
 - `GOD_MODE=mock`의 `app/god/mock_game.py`도 `config.max_turns`번째 턴에 `turns_done`으로 끝난다.
 - DB의 `Game.config`와 `Game.state`는 JSON이고 턴은 `GameTurn`에 저장하므로 설정 키를 보관할 수 있다. 실제 MySQL 저장·조회는 별도 검증한다. 예전 15턴 기록도 있을 수 있어, `max_turns` 없는 과거 기록을 일괄 7턴으로 단정하지 않는다. 조기 종료 기록만으로 당시 최대 턴 수를 복원할 수는 없으므로, Backend는 7일 단축이 서버에 배포된 2026-11-26 11:11 UTC(`SEVEN_DAYS_SINCE`) 이후에 만든 판만 7턴으로 보고 그 전 판은 길이를 모르는 판으로 둔다. DB 값은 바꾸지 않는다.
 - `bot_win_rate()`·`difficulty_of()`와 봇 승률 표는 7턴 기준이므로 `max_turns`가 7인 판에만 봇 승률을 붙이고 플레이 기록 집계에 넣는다. 다른 길이의 판은 `bot_win_rate`가 `null`이고 집계에서 빠진다. 프리셋 시나리오도 7턴 측정값을 다른 길이의 게임에 그대로 적용하지 않는다.
-- Frontend `gameApi.ts`의 `gameTurns()`가 `config.max_turns`(없으면 7)를 읽어 `VillageBoard.tsx`의 달력·남은 날 수와 `village.ts`의 마지막 날 판정에 쓴다. 남은 일은 `GameStart.tsx`·`GamePage.tsx`에서 턴 수를 고르고 `createGame()`으로 전달하는 것이다. 이론 실험실 시나리오는 7일로 고정한다.
+- Frontend `gameApi.ts`의 `gameTurns()`가 게임의 `config.max_turns`를 읽는다. 값이 없거나 `null`인 옛 기록은 화면 표시용으로만 7로 본다. 시작 화면 선택지는 `TURN_OPTIONS`(5·7·10)이고, `GamePage.tsx`가 고른 값을 `createGame()`의 `max_turns`로 보낸다. `VillageBoard.tsx`의 달력·남은 날 수와 `village.ts`의 마지막 날·결과 해석은 게임 길이를 따른다. 7일이 아닌 판은 봇 승률이 없으므로 시작 화면과 결과 화면에 봇 비교는 7일 판만 있다는 안내를 보여 준다. 이론 실험실 시나리오 문구는 7일(`SCENARIO_TURNS`)로 유지한다.
 - 공개 서버의 로그인·사용자별 요청 제한·AI 사용량 예산은 Backend·배포 담당자와 협의한다. God의 20턴 상한만으로 이를 보장하지 않는다. City 입력과 실제 LLM 프롬프트에는 최대 턴 수·정답·역할을 새로 전달하지 않는다.
+
+#### 도시 수 연동
+
+God 게임 엔진은 `n_cities` 기본 5, 정수 5~7을 지원한다. 도시 ID는 `1..n_cities`이고, `ring`의 양 끝은 연결된다.
+정보 공유·고발 투표·승패는 기존 규칙을 유지하며 과반은 정상 시민 수의 절반 초과다. 정확도 분모도 정상 시민 수다.
+실험 `/run`의 기존 도시 수 기능과 별개이며, 기본 Compose와 고정 Kubernetes는 City 5개를 유지한다. 선택형 `deploy/docker-compose.cities-7.yml`은 City 6·7을 추가하고 God·Backend N_CITIES를 7로 맞춘다.
+동적 CityPool은 요청한 5~7개 Pod·Service를 생성하고 Ready·CITY_ID·health를 확인한다. `CITY_MAX_CITIES`가 실행 상한이다. 종료·교체·생성 및 통신 실패 시 소유 namespace·라벨·UID를 확인해 정리한다. 활성 게임 한 개 제한은 유지한다. 동적 `/health`는 실제 생성한 도시를 검사하며 비활성·정리 후에는 `{"ok":true,"cities":{}}`다. 고정 모드는 준비된 CITY_IDS를 검사한다. `ok`만으로 모든 City가 준비됐다고 판단하지 않는다.
+
+- 실험: `ExperimentCreate`가 `n_cities`(3 이상, 생략하면 서버 `N_CITIES`)를 받는다. 서버 `N_CITIES`보다 크거나 `byzantine_count`가 도시 수보다 크면 한국어 안내와 함께 `422`. 고른 값을 DB에 저장하고 God·Mock God에 전달한다. 실험 화면은 도시 수(3~7)를 고르고, 비잔틴 수 범위·네트워크 그림·결과 목록·요약·비교에 실험별 `n_cities`를 쓴다. 기본 Compose(City 5개)에서는 5개까지 실행된다.
+- 게임: Backend `GameConfig`와 게임 화면은 `n_cities`를 아직 받지 않아 웹 게임은 도시 5개로 진행한다. 연결하려면 Backend에 strict `n_cities`·마피아 수 교차 검증·God 전달·JSON 설정 저장과 Mock Game의 같은 도시 수가, Frontend에 요청 타입·주장 대상·5/6/7개 보드·투표·의심도·결과 표시가 필요하다. 이론 실험실은 5개 도시·7턴을 유지한다.
+- 기존 `bot_win_rate()`·`difficulty_of()`는 턴 수를 구분하지만 도시 수는 구분하지 않는다. 게임 도시 수를 연결하면 5개 도시 이외 게임의 통계 제외 또는 별도 집계가 필요하다. 과거 기록은 설정·역할·도시 목록 등 근거를 확인하고 추측으로 도시 수를 채우지 않는다.
+- City의 요청·응답 필드는 바꾸지 않는다. `suspicion`은 자신을 제외한 요청 도시 ID를 사용하며 다른 도시의 비공개 힌트·현재 턴 판단 결과를 추가로 전달하지 않는다.
+- AI 판단 상한은 `(n_cities - mafia_count) × max_turns`다. 7개·마피아 1명·20턴은 최대 120회다. 기존 60회/47,438토큰의 단순 비례 예상 94,876토큰은 측정값이 아니며, 도시 수에 따른 프롬프트 증가와 향후 재시도는 별도 고려한다. 사용자별·전체 API 예산 제한은 별도 협의한다.
 
 ### 7.10 City (게임용 `/turn`)
 
@@ -484,7 +503,7 @@ God이 게임 상태를 메모리에 둔다. 진행 중 게임은 한 번에 하
 
 ### 7.11 LLM 호출 위치와 키
 
-- **City가 호출한다.** 근거: 판단 주체가 City라는 구조를 지키고 God에는 규칙(공유·모순·투표)만 남긴다. compose는 기본 bridge 네트워크 하나만 쓰고 분리하지 않는다. 그래서 City 컨테이너가 외부 LLM 주소를 바로 호출할 수 있다.
+- **City가 호출한다.** 근거: 판단 주체가 City라는 구조를 지키고 God에는 규칙(공유·모순·투표)만 남긴다. compose는 네트워크를 web·db·engine·default로 나누고, City는 God과 함께 외부 접속이 열린 default에만 둔다. 그래서 City 컨테이너가 외부 LLM 주소를 바로 호출할 수 있다 ([container-networks.md](container-networks.md)).
 - God의 AI 시민 City 호출 시간 제한은 40초(City의 LLM 30초보다 길게, `god/main.py` 상수). 시민 City는 병렬로 부른다. 규칙 시민은 기본 1초.
 - 게임 전용 키를 쓴다 (PR 리뷰 키와 분리). OpenAI 호환 chat completions로 호출하고, 환경변수 `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`은 City 컨테이너에만 준다. 키가 없으면 테스트용 가짜 LLM을 쓴다 (5단계).
 - 결정, 의심도, 판단 이유는 한 번의 호출로 받는다. 같은 seed 재현은 AI 시민에 보장하지 않는다.

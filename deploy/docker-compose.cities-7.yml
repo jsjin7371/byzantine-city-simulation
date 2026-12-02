@@ -1,0 +1,29 @@
+# 저장소 루트의 기본 Compose와 함께 쓰는 선택형 7개 City 구성이다.
+x-extra-city: &extra-city
+  build:
+    context: ./engine
+    dockerfile: Dockerfile.city
+  image: byzantine-city
+
+services:
+  god:
+    environment:
+      N_CITIES: 7
+    depends_on: [city-1, city-2, city-3, city-4, city-5, city-6, city-7]
+  api:
+    environment:
+      N_CITIES: 7
+  city-6:
+    <<: *extra-city
+    environment:
+      CITY_ID: 6
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+  city-7:
+    <<: *extra-city
+    environment:
+      CITY_ID: 7
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}

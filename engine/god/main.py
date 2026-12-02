@@ -2,7 +2,7 @@
 import logging
 
 from common.http import HttpError, request, serve
-from god.game import N, Game, GameConfig
+from god.game import Game, GameConfig
 from god.kubernetes import configured_pool
 from god.simulation import CITY_IDS, N_CITIES, GodService
 
@@ -13,13 +13,15 @@ def city_alive(i):
         if url is None:
             return False
         reply = request("GET", url + "/health")
-        return isinstance(reply, dict) and reply.get("ok") is True
+        return (isinstance(reply, dict) and reply.get("ok") is True
+                and (city_pool is None or type(reply.get("city")) is int and reply["city"] == i))
     except (OSError, ValueError):
         return False
 
 
 def health(_):
-    return {"ok": True, "cities": {i: city_alive(i) for i in CITY_IDS}}
+    ids = city_pool.urls if city_pool is not None else CITY_IDS
+    return {"ok": True, "cities": {i: city_alive(i) for i in ids}}
 
 
 service = GodService()
@@ -44,12 +46,15 @@ def current_game(game_id):
 
 def start_game(body):
     global game
-    if N_CITIES != N:  # 게임은 도시 5개 고정 (7.1)
-        raise HttpError(503, f"game requires N_CITIES = {N}, got {N_CITIES}")
-    next_game = Game(*GameConfig.parse(body))
+    game_id, config = GameConfig.parse(body)
+    if city_pool is not None and config.n_cities > city_pool.max_cities:
+        raise HttpError(503, f"game requires {config.n_cities} cities, but CITY_MAX_CITIES = {city_pool.max_cities}")
+    if city_pool is None and config.n_cities > N_CITIES:
+        raise HttpError(503, f"game requires {config.n_cities} cities, but N_CITIES = {N_CITIES}")
+    next_game = Game(game_id, config)
     if city_pool is not None:
         game = None
-        city_pool.start(next_game.game_id)
+        city_pool.start(next_game.game_id, config.n_cities)
     game = next_game
     return game.state()
 

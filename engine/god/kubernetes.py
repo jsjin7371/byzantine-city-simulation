@@ -1,6 +1,7 @@
 """전용 namespace에서 게임별 City Pod와 Service를 관리하는 기능"""
 import json
 import os
+import re
 from pathlib import Path
 import ssl
 import time
@@ -9,6 +10,7 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from common.http import request
+from god.game import MAX_GAME_CITIES, N
 
 NAMESPACE = "byzantine-engine-dynamic"
 OWNER_LABEL = "byzantine-engine/run"
@@ -16,17 +18,29 @@ MANAGED_LABEL = "app.kubernetes.io/managed-by"
 TOKEN_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 
 
+def validate_namespace(namespace):
+    """엔진 전용 namespace 이름만 허용하는 기능"""
+    if (not isinstance(namespace, str) or len(namespace) > 63
+            or re.fullmatch(r"byzantine-engine-[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", namespace) is None):
+        raise ValueError("Kubernetes namespace must use the byzantine-engine- prefix")
+    return namespace
+
+
 class KubernetesAPI:
     """마운트된 ServiceAccount로 전용 namespace의 API를 호출하는 기능"""
 
-    def __init__(self):
+    def __init__(self, namespace=NAMESPACE):
+        self.namespace = validate_namespace(namespace)
         self.context = ssl.create_default_context(cafile=str(TOKEN_DIR / "ca.crt"))
 
     def __call__(self, method, kind, name="", body=None):
         """Pod와 Service에 한정해 JSON 요청을 보내는 기능"""
         if kind not in ("pods", "services"):
             raise ValueError("Unsupported Kubernetes resource")
-        path = f"/api/v1/namespaces/{NAMESPACE}/{kind}" + (f"/{name}" if name else "")
+        if body is not None and method == "POST":
+            if body.get("metadata", {}).get("namespace") != self.namespace:
+                raise ValueError("Kubernetes resource namespace mismatch")
+        path = f"/api/v1/namespaces/{self.namespace}/{kind}" + (f"/{name}" if name else "")
         token = (TOKEN_DIR / "token").read_text().strip()
         req = Request("https://kubernetes.default.svc" + path, method=method,
                       data=None if body is None else json.dumps(body).encode(),
@@ -43,23 +57,31 @@ class KubernetesAPI:
 
 
 class CityPool:
-    """한 게임에 필요한 City 5개의 생성·준비·삭제를 관리하는 기능"""
+    """한 게임에 필요한 City의 생성·준비·삭제를 관리하는 기능"""
 
-    def __init__(self, api, image, timeout=90, transport=request):
+    def __init__(self, api, image, timeout=90, transport=request, max_cities=MAX_GAME_CITIES, namespace=NAMESPACE):
+        if type(max_cities) is not int or not N <= max_cities <= MAX_GAME_CITIES:
+            raise ValueError(f"CITY_MAX_CITIES must be an integer in {N}..{MAX_GAME_CITIES}")
+        self.namespace = validate_namespace(namespace)
+        self.max_cities = max_cities
         self.api, self.image, self.timeout, self.transport = api, image, timeout, transport
         self.resources = []
         self.urls = {}
         self.owner = None
 
-    def start(self, game_id):
-        """이전 자원을 정리하고 다섯 City의 준비와 health를 확인하는 기능"""
+    def start(self, game_id, n_cities=N):
+        """설정 검증 후 요청한 City의 생성·준비·health를 확인하는 기능"""
+        if type(game_id) is not int or game_id < 1:
+            raise ValueError("game_id must be an integer >= 1")
+        if type(n_cities) is not int or not N <= n_cities <= self.max_cities:
+            raise ValueError(f"n_cities must be an integer in {N}..{self.max_cities}")
         self.cleanup()
         self.owner = uuid4().hex
         labels = {MANAGED_LABEL: "god-dynamic", OWNER_LABEL: self.owner}
         try:
-            for city in range(1, 6):
+            for city in range(1, n_cities + 1):
                 name = f"game-{self.owner[:12]}-city-{city}"
-                metadata = {"name": name, "namespace": NAMESPACE, "labels": labels,
+                metadata = {"name": name, "namespace": self.namespace, "labels": labels,
                             "annotations": {"byzantine-engine/game-id": str(game_id)}}
                 selector = {OWNER_LABEL: self.owner, "byzantine-engine/city": str(city)}
                 service = {"apiVersion": "v1", "kind": "Service", "metadata": metadata,
@@ -123,7 +145,8 @@ class CityPool:
                 if obj is not None:
                     metadata = obj["metadata"]
                     labels = metadata.get("labels", {})
-                    if labels.get(OWNER_LABEL) != self.owner or labels.get(MANAGED_LABEL) != "god-dynamic":
+                    if (metadata.get("namespace") != self.namespace
+                            or labels.get(OWNER_LABEL) != self.owner or labels.get(MANAGED_LABEL) != "god-dynamic"):
                         raise RuntimeError(f"Refusing to delete foreign {kind}/{name}")
                     self.api("DELETE", kind, name, {"apiVersion": "v1", "kind": "DeleteOptions",
                                                    "preconditions": {"uid": metadata["uid"]}})
@@ -147,6 +170,8 @@ def configured_pool():
     if mode != "kubernetes":
         raise ValueError("CITY_RUNTIME must be compose or kubernetes")
     namespace = (TOKEN_DIR / "namespace").read_text().strip()
-    if namespace != NAMESPACE:
-        raise ValueError(f"Kubernetes mode requires namespace {NAMESPACE}")
-    return CityPool(KubernetesAPI(), os.environ["CITY_IMAGE"])
+    expected = validate_namespace(os.getenv("CITY_NAMESPACE", NAMESPACE))
+    if namespace != expected:
+        raise ValueError(f"Kubernetes mode requires namespace {expected}")
+    return CityPool(KubernetesAPI(expected), os.environ["CITY_IMAGE"],
+                    max_cities=int(os.getenv("CITY_MAX_CITIES", str(MAX_GAME_CITIES))), namespace=expected)

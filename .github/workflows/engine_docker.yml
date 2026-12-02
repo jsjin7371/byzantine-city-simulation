@@ -6,6 +6,7 @@ on:
     paths:
       - "engine/**"
       - "docker-compose.yml"
+      - "deploy/docker-compose.cities-7.yml"
       - ".github/workflows/engine_docker.yml"
   workflow_dispatch:
 
@@ -14,29 +15,53 @@ permissions:
 
 jobs:
   network:
+    strategy:
+      fail-fast: false
+      matrix:
+        cities: [5, 7]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      COMPOSE_PROJECT_NAME: engine-docker-${{ github.run_id }}-${{ github.run_attempt }}
+      COMPOSE_PROJECT_NAME: engine-docker-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.cities }}
       COMPOSE_FILE: docker-compose.yml:engine/tests/docker-compose.network.yml
     steps:
       - uses: actions/checkout@v5
+
+      - name: 7개 City 확장 선택
+        if: matrix.cities == 7
+        run: echo 'COMPOSE_FILE=docker-compose.yml:engine/tests/docker-compose.network.yml:deploy/docker-compose.cities-7.yml' >> "$GITHUB_ENV"
 
       - name: Docker Compose 확인
         run: |
           docker compose version
           docker compose config --quiet
+          python engine/tests/compose_network_check.py
 
       - name: 엔진 이미지 빌드
         run: docker compose build god city-1
 
       - name: 검사 컨테이너 실행
+        if: matrix.cities == 5
         run: >-
           docker compose up -d --no-build --wait --wait-timeout 120
           god city-1 city-2 city-3 city-4 city-5 api
 
+      - name: 7개 검사 컨테이너 실행
+        if: matrix.cities == 7
+        run: >-
+          docker compose up -d --no-build --wait --wait-timeout 120
+          god city-1 city-2 city-3 city-4 city-5 city-6 city-7 api
+
       - name: God·City 통신 검사
         run: docker compose exec -T god python /tests/network_smoke.py
+
+      - name: 가변 도시 실험 및 게임 검사
+        if: matrix.cities == 7
+        run: |
+          for n in 3 4 6 7; do
+            docker compose exec -T god python /tests/network_smoke.py --n-cities "$n"
+          done
+          docker compose exec -T god python /tests/game_network_smoke.py --n-cities 5 6 7 --turns 1 7 20
 
       - name: 실패 로그 출력
         if: failure()

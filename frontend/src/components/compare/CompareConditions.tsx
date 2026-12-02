@@ -3,15 +3,24 @@ import { fieldLabels, settingFields } from '../../experimentForm'
 import { configValueText as configValue } from '../results/resultLabels'
 
 // 입력 화면과 같은 순서로 비교한다.
-const configKeys: (keyof ExperimentConfig)[] = [...settingFields.map((field) => field.name), 'seed']
+// 도시 수는 config 밖의 값이라 아래에서 합친다.
+type ConditionKey = keyof ExperimentConfig | 'n_cities'
+const configKeys: ConditionKey[] = [...settingFields.map((field) => field.name), 'seed']
 const configFields = configKeys.map((key) => [key, fieldLabels[key]] as const)
 
-export function CompareConditions({ visible }: { visible: ComparisonExperiment[] | null }) {
+export function CompareConditions({
+  visible,
+  cityCounts,
+}: {
+  visible: ComparisonExperiment[] | null
+  cityCounts: number[]
+}) {
+  const configs = visible?.map((row, i) => ({ ...row.config, n_cities: cityCounts[i] }))
   const delta = visible?.every((row) => row.mean_accuracy != null)
     ? Number(((visible[1].mean_accuracy! - visible[0].mean_accuracy!) * 100).toFixed(2))
     : null
-  const differences = visible
-    ? configFields.filter(([key]) => visible[0].config[key] !== visible[1].config[key])
+  const differences = configs
+    ? configFields.filter(([key]) => configs[0][key] !== configs[1][key])
     : []
   return (
     <>
@@ -48,16 +57,18 @@ export function CompareConditions({ visible }: { visible: ComparisonExperiment[]
                   <tr
                     key={key}
                     data-different={
-                      visible ? visible[0].config[key] !== visible[1].config[key] : false
+                      configs ? configs[0][key] !== configs[1][key] : false
                     }
                   >
                     <th>{label}</th>
                     {[0, 1].map((i) => (
-                      <td key={i}>{visible ? configValue(visible[i].config, key) : '—'}</td>
+                      <td key={i}>
+                        {configs ? configValue(configs[i], key) : '—'}
+                      </td>
                     ))}
                     <td>
-                      {visible
-                        ? visible[0].config[key] !== visible[1].config[key]
+                      {configs
+                        ? configs[0][key] !== configs[1][key]
                           ? '다름'
                           : '같음'
                         : '—'}

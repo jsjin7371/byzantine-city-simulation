@@ -2,19 +2,14 @@
 .a3-workspace {
   --ink: var(--color-text);
   --muted: var(--color-text-muted);
-  --subtle: var(--color-surface);
   --line: var(--color-border);
   --control: var(--color-control-border);
   --blue: var(--color-accent);
-  --blue-soft: var(--color-accent-soft);
   --hint: var(--color-hint);
-  --hint-soft: var(--color-hint-soft);
   --error: var(--color-error);
-  --success: var(--color-success);
   --ui-background: #101a2c;
   --ui-foreground: var(--color-text);
   --ui-primary: var(--color-accent);
-  --sidebar: 366px;
   --radius: 8px;
   font-family: Studio, sans-serif;
   font-synthesis: none;
@@ -79,40 +74,12 @@
 .a3-workspace button:active:not(:disabled) {
   filter: brightness(0.95);
 }
-.a3-workspace fieldset {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
 .a3-workspace svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.a3-workspace .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-  overflow: hidden;
-  white-space: nowrap;
-}
-.a3-workspace nav {
-  margin-left: auto;
-  display: flex;
-  gap: 22px;
-  align-items: center;
-  font-size: 12px;
-}
-.a3-workspace nav a {
-  color: var(--muted);
-}
-.a3-workspace nav a:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 .a3-workspace .studio-main {
   margin: auto;
@@ -371,7 +338,7 @@
 }
 .a3-workspace .basic-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 .a3-workspace .field > label {
@@ -418,11 +385,6 @@
   width: 100%;
   font-weight: 550;
   padding: 0;
-}
-.a3-workspace .uncertainty-settings legend > span {
-  font-size: 11px;
-  color: var(--muted);
-  font-weight: 400;
 }
 .a3-workspace .rate-top {
   display: flex;
@@ -666,9 +628,6 @@
   .a3-workspace .execution-panel.submitting h3:before {
     animation: none;
   }
-}
-.app-shell.setup-shell {
-  background: #fff;
 }
 .setup-shell > .main-content {
   max-width: none;
@@ -1460,9 +1419,6 @@ html:has(.setup-shell)::-webkit-scrollbar {
   }
 }
 @media (min-width: 1600px) {
-  .a3-workspace {
-    --sidebar: 390px;
-  }
   .a3-workspace .workbench {
     margin-inline: 40px;
     gap: 28px;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useId } from 'react'
 import type { TurnDetail } from '../../experimentsApi'
 import { decisions, sends, truths } from './resultLabels'
-import { clip, neighbours, pentagonPoints } from '../networkGeometry'
+import { clip, neighbours, polygonPoints, spreadRadius } from '../networkGeometry'
 import { onActivateKey } from '../../lib/keyboard'
 
 // 노드 크기(px). 연결선은 노드 테두리에서 조금 떨어진 곳에서 끝난다.
@@ -33,11 +33,23 @@ export function ResultNetwork({
     observer.observe(stage.current!)
     return () => observer.disconnect()
   }, [])
-  // 실제 픽셀 좌표로 정오각형을 계산해 작은 창에서도 글자 크기를 축소하지 않는다.
-  const radius = Math.max(80, Math.min((size.height - 70) / 1.81, (size.width - 150) / 1.91, 230))
+  // 도시 수는 턴 결과의 도시 목록(실험의 n_cities)과 같다.
+  const count = data?.cities.length ?? 0
+  // 반지름 1인 다각형의 너비·높이. 도시 수에 따라 달라진다.
+  const unit = polygonPoints({ x: 0, y: 0 }, 1, count || 5)
+  const unitWidth = 2 * Math.max(...unit.map((p) => Math.abs(p.x)))
+  const unitHeight = 1 + Math.max(...unit.map((p) => p.y))
+  // 실제 픽셀 좌표로 정다각형을 계산해 작은 창에서도 글자 크기를 축소하지 않는다.
+  const radius = Math.max(80, Math.min((size.height - 70) / unitHeight, (size.width - 150) / unitWidth, 230))
   const nodeWidth = size.height < 300 ? 106 : 118
-  const center = { x: size.width / 2, y: (size.height - radius * 1.81) / 2 + radius }
-  const points = pentagonPoints(center, radius)
+  const center = { x: size.width / 2, y: (size.height - radius * unitHeight) / 2 + radius }
+  const points = polygonPoints(
+    center,
+    radius,
+    count,
+    // 4개는 좌우 도시가 정확히 옆에 놓여, 좁은 화면에서 God 상자를 덮지 않게 가로로 벌린다.
+    count === 4 ? Math.max(radius, nodeWidth) : spreadRadius(radius, size.width, nodeWidth, count),
+  )
   const arrow = `url(#${markerId}-arrow)`
   // 선택 턴에 도시가 왼쪽·오른쪽 이웃에게 보낸 메시지의 전송 상태. 결과가 없으면 정상으로 그린다.
   const sendStatus = (sender: number, side: 'to_left' | 'to_right') =>
@@ -45,7 +57,7 @@ export function ResultNetwork({
   // 한 연결에는 메시지가 양방향으로 오간다. from→to는 from의 오른쪽 발신, to→from은 to의 왼쪽 발신이다.
   const messages = points.flatMap((p, i) => {
     const from = i + 1,
-      to = neighbours(from).right
+      to = neighbours(from, count).right
     const q = points[to - 1]
     const a = clip(p, q, nodeWidth / 2 + 4, NODE_HEIGHT / 2 + 3),
       b = clip(q, p, nodeWidth / 2 + 4, NODE_HEIGHT / 2 + 3)
@@ -95,7 +107,7 @@ export function ResultNetwork({
           <svg
             viewBox={`0 0 ${size.width} ${size.height}`}
             role="group"
-            aria-label="God과 다섯 도시의 연결 관계"
+            aria-label={`God과 도시 ${count}개의 연결 관계`}
           >
             <defs>
               <marker

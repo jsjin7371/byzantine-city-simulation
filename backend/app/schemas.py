@@ -26,6 +26,9 @@ class ExperimentConfig(BaseModel):
 
 class ExperimentCreate(ExperimentConfig):
     name: str | None = Field(None, max_length=50, description="실험 이름")
+    n_cities: int | None = Field(
+        None, ge=3, description="도시 수 (3 ~ 띄워 둔 City 수). null이면 서버 설정값(N_CITIES)"
+    )
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -37,6 +40,7 @@ class ExperimentCreate(ExperimentConfig):
                 "flip_rate": 0.0,
                 "byzantine_count": 1,
                 "seed": 42,
+                "n_cities": 5,
             }
         }
     )

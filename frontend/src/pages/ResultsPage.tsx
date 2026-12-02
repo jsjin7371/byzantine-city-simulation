@@ -15,7 +15,6 @@ import {
   meanPercent,
   statuses,
 } from '../components/results/resultLabels'
-import { CITY_COUNT } from '../experimentForm'
 import './ResultsPage.css'
 
 export function ResultsPage() {
@@ -136,7 +135,7 @@ export function ResultsPage() {
                     <strong>{experiment.name || UNNAMED_EXPERIMENT}</strong>
                     <span className="rs-list-meta">
                       <span>
-                        {experiment.config.turns}턴 · 비잔틴 {experiment.config.byzantine_count}
+                        {experiment.config.turns}턴 · 도시 {experiment.n_cities} · 비잔틴 {experiment.config.byzantine_count}
                       </span>
                       <span>
                         {meanPercent(experiment.mean_accuracy)}
@@ -188,13 +187,13 @@ export function ResultsPage() {
           <div className="rs-summary-config">
             <span>
               {selected
-                ? `${selected.config.turns}턴 / 비잔틴 ${selected.config.byzantine_count}개`
+                ? `${selected.config.turns}턴 / 도시 ${selected.n_cities}개 / 비잔틴 ${selected.config.byzantine_count}개`
                 : '실험 조건'}
             </span>
             <details key={selected?.id}>
               <summary>상세 설정</summary>
               <div className="rs-config-popover">
-                <ExperimentConfigValues config={selected?.config} />
+                <ExperimentConfigValues experiment={selected} />
               </div>
             </details>
           </div>
@@ -273,7 +272,7 @@ export function ResultsPage() {
                 </div>
                 <div className="rs-tabs" role="group" aria-label="도시 결과 표시 방식">
                   <button aria-pressed={tab === 'all'} onClick={() => setTab('all')}>
-                    {`전체 ${CITY_COUNT}개 도시`}
+                    {selected ? `전체 ${selected.n_cities}개 도시` : '전체 도시'}
                   </button>
                   <button aria-pressed={tab === 'detail'} onClick={() => setTab('detail')}>
                     {city ? `도시 ${city} 상세` : '선택 상세'}

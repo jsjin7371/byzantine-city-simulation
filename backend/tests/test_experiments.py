@@ -56,6 +56,49 @@ def test_all_cities_can_be_byzantine(client):
     assert exp["byzantine_ids"] == [1, 2, 3, 4, 5]
 
 
+def test_n_cities_can_be_chosen(client):
+    # 도시 수를 고르면 그 수만큼 도시가 만들어지고 비잔틴 상한도 도시 수를 따른다
+    exp_id = create(client, n_cities=3, byzantine_count=3)["id"]
+    exp = client.get(f"/experiments/{exp_id}").json()
+    assert exp["status"] == "completed"
+    assert exp["n_cities"] == 3
+    assert exp["byzantine_ids"] == [1, 2, 3]
+    detail = client.get(f"/experiments/{exp_id}/turns/1").json()
+    assert [c["city"] for c in detail["cities"]] == [1, 2, 3]
+
+
+def test_n_cities_defaults_to_server_setting(make_client):
+    with make_client(n_cities=4) as client:
+        exp_id = create(client, byzantine_count=1)["id"]
+        assert client.get(f"/experiments/{exp_id}").json()["n_cities"] == 4
+
+
+def test_rejects_n_cities_out_of_range(client):
+    # 3 미만은 형식 오류, 띄워 둔 City 수(5)보다 많으면 거절, 비잔틴은 고른 도시 수까지만
+    for bad in [{"n_cities": 2}, {"n_cities": 6}, {"n_cities": 4, "byzantine_count": 5}]:
+        assert client.post("/experiments", json={**CONFIG, **bad}).status_code == 422, bad
+
+
+def test_city_count_errors_are_korean_sentences(client):
+    # 프론트가 detail 문자열을 그대로 보여 주므로 서버 상한과 고른 도시 수를 한국어로 알려 준다
+    too_many = client.post("/experiments", json={**CONFIG, "n_cities": 6}).json()["detail"]
+    assert "5개 이하로 골라 주세요" in too_many
+    too_many_byzantine = client.post("/experiments", json={**CONFIG, "n_cities": 4, "byzantine_count": 5}).json()
+    assert too_many_byzantine["detail"] == "비잔틴 도시 수는 도시 수(4개) 이하로 입력해 주세요."
+
+
+def test_god_payload_includes_n_cities(make_client):
+    sent = []
+
+    def fake_god(payload):
+        sent.append(payload)
+        return {"ok": True, "turns": list(simulate(payload, payload["n_cities"]))}
+
+    with make_client(run_god=fake_god) as client:
+        create(client, n_cities=4)
+    assert sent[0]["n_cities"] == 4
+
+
 def test_list_is_newest_first(client):
     first, second = create(client, name="a"), create(client, name="b")
     body = client.get("/experiments").json()

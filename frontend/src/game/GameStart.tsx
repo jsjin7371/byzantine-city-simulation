@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
-import { citizenTypes, difficulties } from '../gameApi'
-import type { CitizenType, Difficulty } from '../gameApi'
+import { DEFAULT_TURNS, TURN_OPTIONS, citizenTypes, difficulties } from '../gameApi'
+import type { CitizenType, Difficulty, TurnChoice } from '../gameApi'
 import { onActivateKey } from '../lib/keyboard'
-import { SharedVillageDefs } from './SharedVillageDefs'
+import { SharedVillageDefs, Spark } from './SharedVillageDefs'
 import { DIFFICULTY_STATS } from './village'
 
 const OPTION_SLOTS = [
@@ -14,6 +14,9 @@ const OPTION_SLOTS = [
 
 const DIFF_RX: Record<Difficulty, number> = { easy: 44, normal: 44, hard: 48 }
 const CITIZEN_RX: Record<CitizenType, number> = { majority: 46, wary: 44, ai: 42 }
+const TURN_RX: Record<TurnChoice, number> = { 5: 40, 7: 40, 10: 46 }
+// 날 수 표지판을 넣은 만큼 아래 쪽지·버튼을 내린다.
+const TURN_PLANK_SHIFT = 82
 
 // 손으로 쓱 둘러 그린 듯한 동그라미(약간 기울고 위쪽 끝이 살짝 겹치는 경로).
 function handCirclePath(rx: number, ry: number) {
@@ -135,14 +138,10 @@ function onRadioKey<T extends string>(
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault()
     select(keys[index])
-  } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+  } else if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) {
     e.preventDefault()
-    const next = (index + 1) % keys.length
-    select(keys[next])
-    nodes[next]?.focus()
-  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    const next = (index - 1 + keys.length) % keys.length
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1
+    const next = (index + d + keys.length) % keys.length
     select(keys[next])
     nodes[next]?.focus()
   }
@@ -164,14 +163,7 @@ function StartDefs() {
         <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.3 -0.1" result="mask" />
         <feComposite in="rough" in2="mask" operator="in" />
       </filter>
-      <path
-        id="vs-spark-star"
-        d="M0 -8 L2.2 -2.2 L8 0 L2.2 2.2 L0 8 L-2.2 2.2 L-8 0 L-2.2 -2.2 Z"
-        fill="#ffd35a"
-        stroke="#e0a72a"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
+      <Spark id="vs-spark-star" />
 
       {/* 주민 종류 손그림 아이콘 */}
       <g id="vs-icon-majority" filter="url(#vs-rough-sm)">
@@ -481,25 +473,110 @@ function OptionPlank<T extends string>({
   )
 }
 
+const ENTER_BUTTON = {
+  name: 'gs-enter',
+  label: '마을로 들어가기',
+  clip: 'vs-clip-enter-btn',
+  board: { x: 530, y: 610, width: 380, height: 72 },
+  trim: { x: 540, y: 619, width: 360, height: 54 },
+  fill: '#2f4a2a',
+  stroke: '#1b2d18',
+  strokeWidth: 3.2,
+  trimColor: '#c9b485',
+  trimWidth: 1.6,
+  trimOpacity: 0.78,
+  nails: { left: 550, right: 890, top: 629, bottom: 663, r: 3, fill: '#1b2d18' },
+  text: { y: 656, fontSize: 34, letterSpacing: 1.5 },
+}
+
+const TUTORIAL_BUTTON: typeof ENTER_BUTTON = {
+  name: 'gs-tutorial',
+  label: '처음이라면? 튜토리얼',
+  clip: 'vs-clip-tutorial-btn',
+  board: { x: 550, y: 698, width: 340, height: 56 },
+  trim: { x: 559, y: 706, width: 322, height: 40 },
+  fill: '#7a5530',
+  stroke: '#4a3119',
+  strokeWidth: 3,
+  trimColor: '#c99a5b',
+  trimWidth: 1.5,
+  trimOpacity: 0.75,
+  nails: { left: 568, right: 872, top: 715, bottom: 737, r: 2.6, fill: '#3b2a1a' },
+  text: { y: 735, fontSize: 26, letterSpacing: 1 },
+}
+
+// 시작 화면의 나무 판자 버튼: 판자·나뭇결·점선 테·못 4개·글자.
+function WoodButton({ spec, busy, onPress }: { spec: typeof ENTER_BUTTON; busy: boolean; onPress: () => void }) {
+  const { name, label, board, trim, nails, text } = spec
+  const press = () => {
+    if (!busy) onPress()
+  }
+  return (
+    <g
+      transform={`translate(0, ${18 + TURN_PLANK_SHIFT})`}
+      className={busy ? `${name} is-busy` : `vb-clickable ${name}`}
+      role="button"
+      tabIndex={0}
+      aria-disabled={busy || undefined}
+      aria-label={label}
+      onClick={press}
+      onKeyDown={onActivateKey(press)}
+    >
+      <rect {...board} rx="4" fill={spec.fill} stroke={spec.stroke} strokeWidth={spec.strokeWidth} filter="url(#vs-rough)" />
+      <rect {...board} filter="url(#vs-grain)" clipPath={`url(#${spec.clip})`} />
+      <rect
+        {...trim}
+        rx="2"
+        fill="none"
+        stroke={spec.trimColor}
+        strokeWidth={spec.trimWidth}
+        opacity={spec.trimOpacity}
+        filter="url(#vs-rough)"
+      />
+      <g fill={nails.fill} stroke={spec.trimColor} strokeWidth="1.1">
+        <circle cx={nails.left} cy={nails.top} r={nails.r} />
+        <circle cx={nails.right} cy={nails.top} r={nails.r} />
+        <circle cx={nails.left} cy={nails.bottom} r={nails.r} />
+        <circle cx={nails.right} cy={nails.bottom} r={nails.r} />
+      </g>
+      <text
+        x="720"
+        y={text.y}
+        fontSize={text.fontSize}
+        fontWeight="700"
+        letterSpacing={text.letterSpacing}
+        textAnchor="middle"
+        className="vb-cream vb-pencil"
+      >
+        {label}
+      </text>
+    </g>
+  )
+}
+
 export function GameStart({
   difficulty,
   citizenType,
+  turns,
   busy,
   error,
   headingRef,
   onDifficulty,
   onCitizenType,
+  onTurns,
   onStart,
   onTutorial,
   onLab,
 }: {
   difficulty: Difficulty
   citizenType: CitizenType
+  turns: TurnChoice
   busy: boolean
   error: string
   headingRef?: RefObject<HTMLHeadingElement | null>
   onDifficulty: (value: Difficulty) => void
   onCitizenType: (value: CitizenType) => void
+  onTurns: (value: TurnChoice) => void
   onStart: () => void
   onTutorial: () => void
   onLab: () => void
@@ -508,6 +585,7 @@ export function GameStart({
   const citizenKeys = Object.keys(citizenTypes) as CitizenType[]
   const diffRefs = useRef<(SVGGElement | null)[]>([])
   const citizenRefs = useRef<(SVGGElement | null)[]>([])
+  const turnRefs = useRef<(SVGGElement | null)[]>([])
   const hostRef = useRef<HTMLDivElement>(null)
   const helpBtnRef = useRef<SVGGElement>(null)
   const helpPopRef = useRef<HTMLDivElement>(null)
@@ -543,14 +621,9 @@ export function GameStart({
     [clearHoverTimer],
   )
   const toggleHelp = useCallback(() => {
-    if (helpPinned || helpDetailsOpen) {
-      setHelpPinned(false)
-      setHelpHovered(false)
-      setHelpDetailsOpen(false)
-    } else {
-      setHelpPinned(true)
-    }
-  }, [helpPinned, helpDetailsOpen])
+    if (helpPinned || helpDetailsOpen) closeHelp(false)
+    else setHelpPinned(true)
+  }, [helpPinned, helpDetailsOpen, closeHelp])
 
   useEffect(() => () => clearHoverTimer(), [clearHoverTimer])
 
@@ -608,6 +681,7 @@ export function GameStart({
   }, [helpOpen])
 
   const diffItems = diffKeys.map((key) => ({ key, label: difficulties[key].label, rx: DIFF_RX[key] }))
+  const turnItems = TURN_OPTIONS.map((n) => ({ key: `${n}` as const, label: `${n}일`, rx: TURN_RX[n] }))
   const citizenItems = citizenKeys.map((key) => ({
     key,
     label: citizenTypes[key].label,
@@ -786,12 +860,12 @@ export function GameStart({
 
         {/* 선택 표지판 (난이도 / 주민) + 주민 설명 쪽지 3장 */}
         <g role="group" aria-label="게임 설정 표지판" transform="translate(0, 18)">
-          <ellipse cx="720" cy="596" rx="34" ry="8" fill="#2a3d1d" opacity="0.38" filter="url(#vs-rough)" />
+          <ellipse cx="720" cy={596 + TURN_PLANK_SHIFT} rx="34" ry="8" fill="#2a3d1d" opacity="0.38" filter="url(#vs-rough)" />
           <rect
             x="711"
             y="258"
             width="18"
-            height="340"
+            height={340 + TURN_PLANK_SHIFT}
             fill="#5a3d22"
             stroke="#3b2a1a"
             strokeWidth="2"
@@ -816,7 +890,8 @@ export function GameStart({
                 aria-label="난이도 기준 설명 보기"
                 aria-expanded={helpOpen}
                 onClick={toggleHelp}
-                onKeyDown={onActivateKey(toggleHelp)}
+                // 이벤트 때 감싸야 렌더 중 ref 접근 lint 경고가 안 난다(toggleHelp → closeHelp가 ref를 읽음).
+                onKeyDown={(e) => onActivateKey(toggleHelp)(e)}
                 onMouseEnter={openHover}
                 onMouseLeave={closeHoverSoon}
               >
@@ -830,6 +905,16 @@ export function GameStart({
           />
           <OptionPlank
             y={354}
+            rotate={-0.3}
+            ariaLabel="한 판 길이"
+            label="날 수:"
+            items={turnItems}
+            value={`${turns}`}
+            onChange={(value) => onTurns(Number(value) as TurnChoice)}
+            optionRefs={turnRefs}
+          />
+          <OptionPlank
+            y={436}
             rotate={0.4}
             ariaLabel="주민 종류"
             label="주민:"
@@ -839,6 +924,7 @@ export function GameStart({
             optionRefs={citizenRefs}
           />
 
+          <g transform={`translate(0, ${TURN_PLANK_SHIFT})`}>
           {/* 표지판과 아래 쪽지 3장을 잇는 작은 끈 */}
           <g stroke="#5a3d22" strokeWidth="2" strokeDasharray="3 3" opacity="0.75" filter="url(#vs-rough-sm)" aria-hidden="true">
             <line x1="432" y1="420" x2="420" y2="449" />
@@ -900,123 +986,21 @@ export function GameStart({
               </g>
             )
           })}
+          </g>
         </g>
 
         {/* "마을로 들어가기" 큰 초록 나무 판자 버튼 */}
-        <g
-          transform="translate(0, 18)"
-          className={busy ? 'gs-enter is-busy' : 'vb-clickable gs-enter'}
-          role="button"
-          tabIndex={0}
-          aria-disabled={busy || undefined}
-          aria-label="마을로 들어가기"
-          onClick={() => {
-            if (!busy) onStart()
-          }}
-          onKeyDown={onActivateKey(() => {
-            if (!busy) onStart()
-          })}
-        >
-          <rect
-            x="530"
-            y="610"
-            width="380"
-            height="72"
-            rx="4"
-            fill="#2f4a2a"
-            stroke="#1b2d18"
-            strokeWidth="3.2"
-            filter="url(#vs-rough)"
-          />
-          <rect x="530" y="610" width="380" height="72" filter="url(#vs-grain)" clipPath="url(#vs-clip-enter-btn)" />
-          <rect
-            x="540"
-            y="619"
-            width="360"
-            height="54"
-            rx="2"
-            fill="none"
-            stroke="#c9b485"
-            strokeWidth="1.6"
-            opacity="0.78"
-            filter="url(#vs-rough)"
-          />
-          <g fill="#1b2d18" stroke="#c9b485" strokeWidth="1.1">
-            <circle cx="550" cy="629" r="3" />
-            <circle cx="890" cy="629" r="3" />
-            <circle cx="550" cy="663" r="3" />
-            <circle cx="890" cy="663" r="3" />
-          </g>
-          <text
-            x="720"
-            y="656"
-            fontSize="34"
-            fontWeight="700"
-            letterSpacing="1.5"
-            textAnchor="middle"
-            className="vb-cream vb-pencil"
-          >
-            마을로 들어가기
-          </text>
-        </g>
+        <WoodButton spec={ENTER_BUTTON} busy={busy} onPress={onStart} />
 
         {/* "처음이라면? 튜토리얼" 나무 판자 버튼 */}
-        <g
-          transform="translate(0, 18)"
-          className={busy ? 'gs-tutorial is-busy' : 'vb-clickable gs-tutorial'}
-          role="button"
-          tabIndex={0}
-          aria-disabled={busy || undefined}
-          aria-label="처음이라면? 튜토리얼"
-          onClick={() => {
-            if (!busy) onTutorial()
-          }}
-          onKeyDown={onActivateKey(() => {
-            if (!busy) onTutorial()
-          })}
-        >
-          <rect
-            x="550"
-            y="698"
-            width="340"
-            height="56"
-            rx="4"
-            fill="#7a5530"
-            stroke="#4a3119"
-            strokeWidth="3"
-            filter="url(#vs-rough)"
-          />
-          <rect x="550" y="698" width="340" height="56" filter="url(#vs-grain)" clipPath="url(#vs-clip-tutorial-btn)" />
-          <rect
-            x="559"
-            y="706"
-            width="322"
-            height="40"
-            rx="2"
-            fill="none"
-            stroke="#c99a5b"
-            strokeWidth="1.5"
-            opacity="0.75"
-            filter="url(#vs-rough)"
-          />
-          <g fill="#3b2a1a" stroke="#c99a5b" strokeWidth="1.1">
-            <circle cx="568" cy="715" r="2.6" />
-            <circle cx="872" cy="715" r="2.6" />
-            <circle cx="568" cy="737" r="2.6" />
-            <circle cx="872" cy="737" r="2.6" />
-          </g>
-          <text
-            x="720"
-            y="735"
-            fontSize="26"
-            fontWeight="700"
-            letterSpacing="1"
-            textAnchor="middle"
-            className="vb-cream vb-pencil"
-          >
-            처음이라면? 튜토리얼
+        <WoodButton spec={TUTORIAL_BUTTON} busy={busy} onPress={onTutorial} />
+
+        {/* 7일이 아닌 판 안내. 봇 승률은 7일 판에서만 측정되어 있다. */}
+        {turns !== DEFAULT_TURNS && (
+          <text x="720" y="884" fontSize="18" fontWeight="700" textAnchor="middle" className="vb-cream">
+            봇 비교는 {DEFAULT_TURNS}일 판만 있어요
           </text>
-        </g>
+        )}
       </svg>
 
       {helpOpen && (

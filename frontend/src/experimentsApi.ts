@@ -17,6 +17,7 @@ export type Experiment = {
   name: string | null
   status: 'pending' | 'running' | 'completed' | 'failed'
   config: ExperimentConfig
+  n_cities: number
   completed_turns: number
   mean_accuracy: number | null
   error: string | null
@@ -25,11 +26,12 @@ export type Experiment = {
 }
 
 // 화면에서는 백분율(10%)을 입력받고, API에는 확률(0.1)을 보낸다.
-// 검증된 입력을 변환하며, 전체 도시 수 5개는 서버 설정이므로 요청에 포함하지 않는다.
+// 검증된 입력을 변환한다.
 export function experimentPayload(draft: ExperimentDraft) {
   return {
     name: draft.name.trim() || null,
     turns: Number(draft.turns),
+    n_cities: Number(draft.n_cities),
     byzantine_count: Number(draft.byzantine_count),
     sensor_error: Number(draft.sensor_error) / 100,
     drop_rate: Number(draft.drop_rate) / 100,
@@ -90,8 +92,16 @@ export async function request(url: string, options: RequestInit = {}) {
   return data
 }
 
+// JSON 본문을 보내는 POST 요청 옵션
+export const postJson = (body: unknown, signal?: AbortSignal): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+  signal,
+})
+
 // 화면에 필요한 자료형·상태만 검사한다. 설정 범위와 업무 규칙은 백엔드에서 검증한다.
-const record = (value: unknown): value is Record<string, unknown> =>
+export const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const integer = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value)
@@ -120,6 +130,7 @@ function validExperiment(value: unknown): value is Experiment {
     nullableText(value.name) &&
     ['pending', 'running', 'completed', 'failed'].includes(String(value.status)) &&
     validConfig(value.config) &&
+    integer(value.n_cities) &&
     integer(value.completed_turns) &&
     (value.mean_accuracy === null || numeric(value.mean_accuracy)) &&
     nullableText(value.error) &&
@@ -176,12 +187,7 @@ async function requestExperiment(url: string, options: RequestInit): Promise<Exp
 // 개발 중 /api 접두사는 Vite 프록시에서 제거되어 백엔드로 전달된다.
 export async function createExperiment(draft: ExperimentDraft, signal: AbortSignal) {
   try {
-    return await requestExperiment('/api/experiments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(experimentPayload(draft)),
-      signal,
-    })
+    return await requestExperiment('/api/experiments', postJson(experimentPayload(draft), signal))
   } catch (cause) {
     // 409(실행 중)·422(입력 오류)는 생성 전 거절이므로 서버 안내만 표시한다.
     if (cause instanceof HttpError && [409, 422].includes(cause.status)) throw cause

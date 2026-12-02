@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { percent } from '../components/results/resultLabels'
-import { SUSPICION, endReasonLabels, outcomeLabels } from '../gameApi'
+import { DEFAULT_TURNS, SUSPICION, endReasonLabels, gameTurns, outcomeLabels } from '../gameApi'
 import type { GameState, TurnResult } from '../gameApi'
 import { BookLink, TheoryBook } from './TheoryBook'
 import { THEORY_TOPICS } from './theoryData'
-import { TAG_LABELS, gameSummary } from './village'
+import { TAG_LABELS, gameSummary, isWin } from './village'
 import type { ChartPin, TagKey, TopicKey } from './village'
 
 function TacticPopover({
@@ -161,14 +161,17 @@ function ResultChart({
     )
   }
 
-  const pinLayout = pinEntries.map(([i, pin], k) => {
-    const cx = x0 + i * step + bw / 2
-    const d = deceived[i] ?? 0
+  // i번째 날의 막대 값과 높이. 막대와 재판 핀 위치가 함께 쓴다.
+  const susHeight = (v: number | null | undefined) => (v != null ? Math.min(v, 100) * (botPlotH / 100) : 0)
+  const heights = (i: number) => {
     const peakVal = peaks[i]
     const colVal = hasColleaguePeaks ? colleaguePeaks?.[i] : null
-    const hTop = d * topUnit
-    const hBot = peakVal != null ? Math.min(peakVal, 100) * (botPlotH / 100) : 0
-    const hCol = colVal != null ? Math.min(colVal, 100) * (botPlotH / 100) : 0
+    return { peakVal, colVal, hTop: (deceived[i] ?? 0) * topUnit, hBot: susHeight(peakVal), hCol: susHeight(colVal) }
+  }
+
+  const pinLayout = pinEntries.map(([i, pin], k) => {
+    const cx = x0 + i * step + bw / 2
+    const { hTop, hBot, hCol } = heights(i)
     return {
       i,
       pin,
@@ -265,15 +268,11 @@ function ResultChart({
             </>
           )}
 
-          {deceived.map((d, i) => {
+          {deceived.map((_, i) => {
             const x = x0 + i * step
             const cx = x + bw / 2
-            const hTop = d * topUnit
-            const peakVal = peaks[i]
-            const hBot = peakVal != null ? Math.min(peakVal, 100) * (botPlotH / 100) : 0
+            const { peakVal, colVal, hTop, hBot, hCol } = heights(i)
             const over = peakVal != null && peakVal >= SUSPICION.threshold
-            const colVal = hasColleaguePeaks ? colleaguePeaks?.[i] : null
-            const hCol = colVal != null ? Math.min(colVal, 100) * (botPlotH / 100) : 0
             const colOver = colVal != null && colVal >= SUSPICION.threshold
 
             return (
@@ -364,6 +363,18 @@ function ResultChart({
   )
 }
 
+export function Chips({ chips, chipClass = 'gr-chip' }: { chips: readonly string[]; chipClass?: string }) {
+  return (
+    <div className="gr-chips">
+      {chips.map((chip) => (
+        <span key={chip} className={chipClass}>
+          {chip}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 // 결과 화면: 도장 머리 → 이 판 읽기 → 결정적 순간(+꼬리표) → 영향력 → 2단 그래프 → 자세한 표/새 게임.
 export function GameResult({
   state,
@@ -376,14 +387,16 @@ export function GameResult({
   scenarioTopic?: TopicKey
   children?: ReactNode
 }) {
-  const s = gameSummary(state, history, scenarioTopic)
-  const won = state.outcome === 'win' || state.outcome === 'perfect_win'
+  const s = useMemo(() => gameSummary(state, history, scenarioTopic), [state, history, scenarioTopic])
+  const won = isWin(state.outcome)
   const stampText = state.outcome ? outcomeLabels[state.outcome] : '종료'
   const subParts = [
     state.end_reason ? `끝난 이유: ${endReasonLabels[state.end_reason]}` : null,
     state.bot_win_rate != null
       ? `같은 마을에서 기본 마피아 봇이 이기는 비율은 ${percent(state.bot_win_rate)}예요.`
-      : null,
+      : gameTurns(state.config) !== DEFAULT_TURNS
+        ? `봇 비교는 ${DEFAULT_TURNS}일 판에서만 볼 수 있어요.`
+        : null,
   ].filter(Boolean)
   const idPrefix = useId()
   const [bookTopic, setBookTopic] = useState<TopicKey | null>(null)
@@ -406,13 +419,7 @@ export function GameResult({
       <div className="gr-reading">
         <div className="gr-step">
           <h3>이번 마을</h3>
-          <div className="gr-chips">
-            {s.chips.map((chip) => (
-              <span key={chip} className="gr-chip">
-                {chip}
-              </span>
-            ))}
-          </div>
+          <Chips chips={s.chips} />
         </div>
 
         <div className="gr-step">

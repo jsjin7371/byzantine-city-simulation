@@ -45,6 +45,7 @@ def god_payload(exp: Experiment) -> dict:
         "flip_rate": exp.flip_rate,
         "byzantine_count": exp.byzantine_count,
         "seed": exp.seed,
+        "n_cities": exp.n_cities,
     }
 
 

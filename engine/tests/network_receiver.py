@@ -1,9 +1,11 @@
 """Docker 통신 검사에서만 쓰는 메모리 결과 수신기다. 실제 백엔드나 DB가 아니다."""
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import os
 import re
 
 turns = {}
+N_CITIES = int(os.getenv("N_CITIES", "5"))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -31,12 +33,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
             rows = body["cities"]
-            if [row["city"] for row in rows] != [1, 2, 3, 4, 5]:
-                raise ValueError("expected five cities in order")
+            count = len(rows)
+            if not 3 <= count <= N_CITIES or [row["city"] for row in rows] != list(range(1, count + 1)):
+                raise ValueError("expected supported cities in order")
             answer = {"danger": "evacuate", "safe": "stay"}[body["truth"]]
-            if body["accuracy"] != sum(row["decision"] == answer for row in rows) / 5:
+            if body["accuracy"] != sum(row["decision"] == answer for row in rows) / count:
                 raise ValueError("incorrect accuracy")
             received = turns.setdefault(experiment_id, [])
+            if received and len(received[0]["cities"]) != count:
+                raise ValueError("city count changed within experiment")
             if any(turn["turn"] == body["turn"] for turn in received):
                 return self.send_json(409, {"error": "turn already stored"})
             if body["turn"] != len(received) + 1:

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   NAME_MAX_LENGTH,
+  cityCount,
   countFields,
   createExperimentDraft,
   fieldLabels,
@@ -9,6 +10,7 @@ import {
   seedMaxText,
   settingFields,
   validateExperimentDraft,
+  withCityCount,
 } from '../experimentForm'
 import type { ExperimentDraft, ExperimentField } from '../experimentForm'
 import type { useExperiment } from '../useExperiment'
@@ -46,6 +48,12 @@ const titles = {
   failed: '실험 실패',
   uncertain: '실행 요청 확인 필요',
   idle: '실행 전',
+}
+// 진행 중인 상태에만 붙는 설명문
+const descriptions: Partial<Record<keyof typeof titles, string>> = {
+  submitting: '서버에 실험 생성을 요청하고 있습니다.',
+  pending: '서버가 실험을 준비하고 있습니다.',
+  running: '서버에 저장된 진행 상태를 자동으로 확인합니다.',
 }
 // 실행에 사용한 조건을 보여주는 순서. 입력 화면의 배치와 같다.
 const runConfigFields: ExperimentField[] = [
@@ -125,7 +133,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
   )
   const exp = run.experiment
   // 입력 중인 draft 대신 서버 설정 또는 제출 당시 스냅샷을 실행 조건으로 보여준다.
-  const config = exp ? { name: exp.name, ...exp.config } : run.submitted
+  const config = exp ? { name: exp.name, n_cities: exp.n_cities, ...exp.config } : run.submitted
   return (
     <TooltipProvider delayDuration={150}>
       <div className="a3-workspace">
@@ -134,7 +142,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
           <div className="page-title">
             <div>
               <h1>실험 설정</h1>
-              <p>불확실한 정보 속, 다섯 도시의 합의를 실험하세요.</p>
+              <p>불확실한 정보 속, 도시들의 합의를 실험하세요.</p>
             </div>
             <Badge
               variant="outline"
@@ -148,7 +156,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
             </Badge>
           </div>
           <div className="workbench">
-            <NetworkCanvas />
+            <NetworkCanvas count={cityCount(draft)} />
             <aside className="settings-pane" aria-labelledby="settings-title">
               <div className="settings-heading">
                 <div>
@@ -182,7 +190,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
                   <fieldset className="base-settings">
                     <legend className="group-title">실험 구성</legend>
                     <div className="basic-fields">
-                      {countFields.map((f) => (
+                      {countFields.map((base) => withCityCount(base, cityCount(draft))).map((f) => (
                         <div className="field" key={f.name}>
                           <label htmlFor={f.name}>{f.label}</label>
                           <div className="number-box">
@@ -332,17 +340,7 @@ export function SetupPage({ draft, onDraftChange, run }: Props) {
                       <p className="run-note">현재 처리 중인 턴 번호가 아닙니다.</p>
                     </>
                   )}
-                  {state === 'submitting' && (
-                    <p className="run-description">서버에 실험 생성을 요청하고 있습니다.</p>
-                  )}
-                  {state === 'pending' && (
-                    <p className="run-description">서버가 실험을 준비하고 있습니다.</p>
-                  )}
-                  {state === 'running' && (
-                    <p className="run-description">
-                      서버에 저장된 진행 상태를 자동으로 확인합니다.
-                    </p>
-                  )}
+                  {descriptions[state] && <p className="run-description">{descriptions[state]}</p>}
                   {state === 'completed' && exp?.mean_accuracy != null && (
                     <p className="accuracy-value">
                       평균 정확도 {meanPercent(exp.mean_accuracy)}

@@ -51,7 +51,7 @@ docker compose logs -f api        # "Running upgrade 0001 -> 0002" 후 서버 �
 ```
 
 - API: http://127.0.0.1:8000/docs
-- MySQL: `127.0.0.1:3307` (계정 `byzantine` / `byzantine`, DB `byzantine`)
+- MySQL: 계정 `byzantine` / `byzantine`, DB `byzantine`. 내부 네트워크에만 있어 `127.0.0.1:3307`이 열리지 않을 수 있으므로 `docker compose exec mysql mysql -u byzantine -p byzantine`로 접속합니다.
 - 종료: `docker compose stop api mysql`
 - DB까지 초기화: `docker compose down -v`
 
@@ -73,6 +73,7 @@ Mock 게임의 주민은 모두 다수결이라 의심도와 재판이 없습니
 ## 2. 로컬 실행 (코드 수정하며 개발)
 
 Python 3.12 이상. MySQL은 Docker로 띄워 둡니다.
+Compose 네트워크 분리 이후 mysql은 내부 네트워크에만 있어 Docker 환경에 따라 `127.0.0.1:3307`이 열리지 않습니다. 이때는 아래 SQLite 방법을 씁니다.
 
 ```powershell
 docker compose up -d mysql
@@ -98,7 +99,7 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-테스트(현재 61개)는 임시 SQLite DB와 Mock God으로 돌아서 MySQL·엔진 없이 실행됩니다.
+테스트(현재 70개)는 임시 SQLite DB와 Mock God으로 돌아서 MySQL·엔진 없이 실행됩니다.
 
 ## 환경 변수
 
@@ -108,7 +109,7 @@ cd backend
 | `GOD_MODE` | Compose: `http` / 로컬 실행: `mock` | `mock`: 가짜 God / `http`: 실제 god 컨테이너 |
 | `GOD_URL` | `http://god:8000` | God 주소 |
 | `GOD_TIMEOUT` | `120` | God 응답 대기 시간(초) |
-| `N_CITIES` | `5` | 도시 수 (god과 맞춰야 함) |
+| `N_CITIES` | `5` | 실험 도시 수의 상한이자, 요청에 `n_cities`가 없을 때의 기본값 (god과 맞춰야 함) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | 프론트 개발 서버 주소 |
 
 ## DB 스키마를 바꿀 때

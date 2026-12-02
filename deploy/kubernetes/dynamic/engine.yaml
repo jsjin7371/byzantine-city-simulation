@@ -62,13 +62,18 @@ spec:
               value: byzantine-city:k8s-dynamic
             - name: N_CITIES
               value: "5"
+            - name: CITY_MAX_CITIES
+              value: "7"
           ports:
             - name: http
               containerPort: 8000
           readinessProbe:
             tcpSocket:
               port: http
-            periodSeconds: 2
+            # City 생성·삭제 중 단일 HTTP 처리기의 대기열을 probe로 채우지 않는다.
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 18
           resources:
             requests:
               cpu: 50m

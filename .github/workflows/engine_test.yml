@@ -8,6 +8,7 @@ on:
     branches: [develop, "release/**", main]
     paths:
       - "engine/**"
+      - "deploy/kubernetes/**"
       - ".github/workflows/engine_test.yml"
   workflow_dispatch:
 
@@ -55,6 +56,12 @@ jobs:
       - name: God Kubernetes 자원 관리
         if: ${{ !cancelled() }}
         run: python -m unittest test_god_kubernetes -v
+      - name: God 가변 도시 수 및 CityPool
+        if: ${{ !cancelled() }}
+        run: python -m unittest test_god_city_count test_god_city_pool -v
+      - name: Kubernetes smoke 검사
+        if: ${{ !cancelled() }}
+        run: python -m unittest discover -s ../../deploy/kubernetes -p "test_*.py" -v
       - name: Docker 검사 스크립트
         if: ${{ !cancelled() }}
         run: python -m unittest test_network_smoke -v
