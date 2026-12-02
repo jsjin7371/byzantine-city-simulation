@@ -29,9 +29,9 @@
 
 ## 구조
 
-<img width="912" height="732" alt="byzantine-city-architecture" src="https://github.com/user-attachments/assets/e106ffd2-2a69-47b4-9cba-c8f2b469e7cc" />
+<img src="docs/images/architecture.png" alt="비잔틴 도시 시뮬레이션 구조" width="760">
 
-그림은 기본 구성(City 5개)의 실험 흐름입니다. 게임 흐름과 네트워크 구분은 아래에 있습니다.
+그림은 Docker Compose 구성입니다. 화살표 색은 네트워크를, 파란 점선은 엔진을 Kubernetes에 따로 올렸을 때를 나타냅니다.
 
 
 1. 화면에서 실험을 만들면 api가 설정을 DB에 저장하고 God에 `/run`을 보냅니다.
