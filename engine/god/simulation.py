@@ -169,8 +169,10 @@ class GodService:
     God 재시작 후의 중복 실행 방지는 백엔드가 담당한다.
     """
 
-    def __init__(self, transport=None):
+    def __init__(self, transport=None, api_url=None):
         self.transport = transport or request
+        # 턴 결과를 받을 백엔드 주소. Compose는 기본값, Kubernetes의 God은 호스트에 띄운 api 주소를 넣는다.
+        self.api_url = (api_url or os.getenv("API_URL", "http://api:8000")).rstrip("/")
         self._lock = Lock()
         self._attempted = set()
 
@@ -208,7 +210,7 @@ class GodService:
             log.info("experiment %s started", config.experiment_id)
             for result in simulate(config, self._city_turn, self._city_init):
                 current = result["turn"]
-                ack = self._post(f"http://api:8000/internal/experiments/{config.experiment_id}/turns", result)
+                ack = self._post(f"{self.api_url}/internal/experiments/{config.experiment_id}/turns", result)
                 if (not isinstance(ack, dict) or ack.get("ok") is not True
                         or type(ack.get("experiment_id")) is not int
                         or ack["experiment_id"] != config.experiment_id
