@@ -13,10 +13,17 @@
 
 ## 화면
 
-| | 실험 설정 | 결과 탐색 | 실험 비교 |
-|:---:|:---:|:---:|:---:|
-| **실험** | <a href="docs/images/experiment-setup.png"><img src="docs/images/experiment-setup.png" alt="실험 설정 화면" width="300"></a><br>도시 수·비잔틴 도시 수·턴과 오류율을 정하고<br>도시 네트워크를 미리 봅니다 | <a href="docs/images/experiment-results.png"><img src="docs/images/experiment-results.png" alt="결과 탐색 화면" width="300"></a><br>턴마다 어느 도시가 틀렸는지와<br>정확도·도시별 메시지를 봅니다 | <a href="docs/images/experiment-compare.png"><img src="docs/images/experiment-compare.png" alt="실험 비교 화면" width="300"></a><br>조건이 다른 두 실험을 나란히 놓고<br>네트워크와 정확도 차이를 비교합니다 |
-| **게임** | **시작**<br><a href="docs/images/game-start.png"><img src="docs/images/game-start.png" alt="게임 시작 화면" width="300"></a><br>난이도·날 수·주민 종류를 고르고<br>`마을로 들어가기`를 누릅니다 | **마을 보드**<br><a href="docs/images/game-board.png"><img src="docs/images/game-board.png" alt="게임 마을 보드" width="300"></a><br>집마다 보낼 쪽지(대피/잔류)를 고릅니다.<br>주민이 `눈치`면 의심도 변화도 미리 봅니다 | **결과**<br><a href="docs/images/game-result.png"><img src="docs/images/game-result.png" alt="게임 결과 화면" width="300"></a><br>승패, 결정타, 결정적 순간과<br>관련 이론을 보여 줍니다 |
+### 실험
+| 실험 설정 | 결과 탐색 | 실험 비교 |
+|:---:|:---:|:---:|
+| <a href="docs/images/experiment-setup.png"><img src="docs/images/experiment-setup.png" alt="실험 설정 화면" width="300"></a> | <a href="docs/images/experiment-results.png"><img src="docs/images/experiment-results.png" alt="결과 탐색 화면" width="300"></a> | <a href="docs/images/experiment-compare.png"><img src="docs/images/experiment-compare.png" alt="실험 비교 화면" width="300"></a> |
+| 도시 수·비잔틴 도시 수·턴과 오류율을 정하고<br>도시 네트워크를 미리 봅니다 | 턴마다 어느 도시가 틀렸는지와<br>정확도·도시별 메시지를 봅니다 | 조건이 다른 실험을 나란히 놓고<br>네트워크와 정확도 차이를 비교합니다 |
+
+### 게임
+| 시작 | 마을 보드 | 결과 |
+|:---:|:---:|:---:|
+| <a href="docs/images/game-start.png"><img src="docs/images/game-start.png" alt="게임 시작 화면" width="300"></a> | <a href="docs/images/game-board.png"><img src="docs/images/game-board.png" alt="게임 마을 보드" width="300"></a> | <a href="docs/images/game-result.png"><img src="docs/images/game-result.png" alt="게임 결과 화면" width="300"></a> |
+| 난이도·날 수·주민 종류를 고르고<br>`마을로 들어가기`를 누릅니다 | 집마다 보낼 쪽지(대피/잔류)를 고릅니다.<br>주민이 `눈치`면 의심도 변화도 미리 봅니다 | 승패, 결정타, 결정적 순간과<br>관련 이론을 보여 줍니다 |
 
 사진을 누르면 크게 볼 수 있습니다.
 
