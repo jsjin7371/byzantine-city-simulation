@@ -68,6 +68,9 @@ kubectl --context $kubeContext -n byzantine-engine-dynamic get pods,services
 위 7개 도시 요청은 생성 후 God+City Pod 총 8개, Service 총 8개인지 확인합니다. 5·6개 요청은 각각 6·7개입니다. 7턴 종료 후에는 God만 남아야 합니다.
 같은 설정으로 생성과 검사를 반복하면 출력된 결과 SHA256이 같아야 합니다. 다수결 시민 게임은 고발 없이 7턴을 완료합니다.
 실패 시 `logs deployment/god`와 `get events --sort-by=.metadata.creationTimestamp`를 같은 namespace에서 확인합니다.
+City Pod는 삭제될 때 `Completed`로 끝납니다. `Error`로 보이면 종료 신호를 처리하지 못하는 이전 이미지이므로 다시 빌드합니다.
+
+실제 클러스터 확인: 2026-12-02 Docker Desktop Kubernetes(kubeadm, v1.36.1, 노드 1개)에서 위 7개 도시 생성·7턴 검사·삭제를 통과했습니다.
 
 ```powershell
 python -m unittest discover -s engine/tests -p 'test_*.py' -v
