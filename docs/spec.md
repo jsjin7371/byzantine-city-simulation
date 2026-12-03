@@ -162,7 +162,7 @@ FastAPI 기본 형식: `{"detail": "experiment 99 not found"}`
 
 `422`의 `detail`은 두 가지 형식이다. 프론트는 둘 다 처리해야 한다.
 - 입력값 범위·형식 오류: 배열 (`[{"loc": ["body", "turns"], "msg": "..."}]`)
-- `byzantine_count`가 도시 수 초과, `/compare`의 `ids` 개수 오류: 문자열 (`"ids must contain 2 to 5 distinct experiments"`)
+- `byzantine_count`가 도시 수 초과, `n_cities`가 서버 `N_CITIES` 초과, `/compare`의 `ids` 개수 오류: 문자열 (예: `"ids must contain 2 to 5 distinct experiments"`)
 
 | 코드 | 상황 |
 |---|---|
@@ -481,10 +481,9 @@ God 게임 엔진은 `n_cities` 기본 5, 정수 5~7을 지원한다. 도시 ID�
 실험 `/run`의 기존 도시 수 기능과 별개이며, 기본 Compose와 고정 Kubernetes는 City 5개를 유지한다. 선택형 `deploy/docker-compose.cities-7.yml`은 City 6·7을 추가하고 God·Backend N_CITIES를 7로 맞춘다.
 동적 CityPool은 요청한 5~7개 Pod·Service를 생성하고 Ready·CITY_ID·health를 확인한다. 실험 `/run`은 별도의 실험용 CityPool(`run-` 이름, 3~7개)을 쓰므로 활성 게임의 City에 영향을 주지 않는다. `CITY_MAX_CITIES`가 실행 상한이다. 종료·교체·생성 및 통신 실패 시 소유 namespace·라벨·UID를 확인해 정리한다. 활성 게임 한 개 제한은 유지한다. 동적 `/health`는 실제 생성한 도시를 검사하며 비활성·정리 후에는 `{"ok":true,"cities":{}}`다. 고정 모드는 준비된 CITY_IDS를 검사한다. `ok`만으로 모든 City가 준비됐다고 판단하지 않는다.
 
-- Backend 게임 `GameConfig`에 strict `n_cities` 및 마피아 수 교차 검증·God 전달·JSON 설정 저장과 조회 검증이 필요하다. Mock Game도 같은 도시 수를 사용해야 한다. `max_turns` 연동은 이미 지원하므로 중복 구현하지 않는다.
-- 실험 `ExperimentCreate`는 `n_cities`를 받아 검증하고 God·Mock God에 전달한다.
-- 기존 `bot_win_rate()`·`difficulty_of()`는 턴 수를 구분하지만 도시 수는 아직 구분하지 않는다. 5개 도시 이외 게임의 통계 제외 또는 별도 집계가 필요하다. 과거 기록은 설정·역할·도시 목록 등 근거를 확인하고 추측으로 도시 수를 채우지 않는다.
-- Frontend 게임 설정·요청 타입·주장 대상·5/6/7개 보드·투표·의심도·결과 표시를 설정값에 맞춰야 한다. 실험 화면은 실험별 `n_cities`(3~7)로 설정·비잔틴 수 범위·네트워크를 그린다. 이론 실험실은 5개 도시·7턴을 유지한다.
+- 실험: `ExperimentCreate`가 `n_cities`(3 이상, 생략하면 서버 `N_CITIES`)를 받는다. 서버 `N_CITIES`보다 크거나 `byzantine_count`가 도시 수보다 크면 한국어 안내와 함께 `422`. 고른 값을 DB에 저장하고 God·Mock God에 전달한다. 실험 화면은 도시 수(3~7)를 고르고, 비잔틴 수 범위·네트워크 그림·결과 목록·요약·비교에 실험별 `n_cities`를 쓴다. 기본 Compose(City 5개)에서는 5개까지 실행된다.
+- 게임: Backend `GameConfig`와 게임 화면은 `n_cities`를 아직 받지 않아 웹 게임은 도시 5개로 진행한다. 연결하려면 Backend에 strict `n_cities`·마피아 수 교차 검증·God 전달·JSON 설정 저장과 Mock Game의 같은 도시 수가, Frontend에 요청 타입·주장 대상·5/6/7개 보드·투표·의심도·결과 표시가 필요하다. 이론 실험실은 5개 도시·7턴을 유지한다.
+- 기존 `bot_win_rate()`·`difficulty_of()`는 턴 수를 구분하지만 도시 수는 구분하지 않는다. 게임 도시 수를 연결하면 5개 도시 이외 게임의 통계 제외 또는 별도 집계가 필요하다. 과거 기록은 설정·역할·도시 목록 등 근거를 확인하고 추측으로 도시 수를 채우지 않는다.
 - City의 요청·응답 필드는 바꾸지 않는다. `suspicion`은 자신을 제외한 요청 도시 ID를 사용하며 다른 도시의 비공개 힌트·현재 턴 판단 결과를 추가로 전달하지 않는다.
 - AI 판단 상한은 `(n_cities - mafia_count) × max_turns`다. 7개·마피아 1명·20턴은 최대 120회다. 기존 60회/47,438토큰의 단순 비례 예상 94,876토큰은 측정값이 아니며, 도시 수에 따른 프롬프트 증가와 향후 재시도는 별도 고려한다. 사용자별·전체 API 예산 제한은 별도 협의한다.
 
@@ -505,7 +504,7 @@ God 게임 엔진은 `n_cities` 기본 5, 정수 5~7을 지원한다. 도시 ID�
 
 ### 7.11 LLM 호출 위치와 키
 
-- **City가 호출한다.** 근거: 판단 주체가 City라는 구조를 지키고 God에는 규칙(공유·모순·투표)만 남긴다. compose는 기본 bridge 네트워크 하나만 쓰고 분리하지 않는다. 그래서 City 컨테이너가 외부 LLM 주소를 바로 호출할 수 있다.
+- **City가 호출한다.** 근거: 판단 주체가 City라는 구조를 지키고 God에는 규칙(공유·모순·투표)만 남긴다. compose는 네트워크를 web·db·engine·default로 나누고, City는 God과 함께 외부 접속이 열린 default에만 둔다. 그래서 City 컨테이너가 외부 LLM 주소를 바로 호출할 수 있다 ([container-networks.md](container-networks.md)).
 - God의 AI 시민 City 호출 시간 제한은 40초(City의 LLM 30초보다 길게, `god/main.py` 상수). 시민 City는 병렬로 부른다. 규칙 시민은 기본 1초.
 - 게임 전용 키를 쓴다 (PR 리뷰 키와 분리). OpenAI 호환 chat completions로 호출하고, 환경변수 `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`은 City 컨테이너에만 준다. 키가 없으면 테스트용 가짜 LLM을 쓴다 (5단계).
 - 결정, 의심도, 판단 이유는 한 번의 호출로 받는다. 같은 seed 재현은 AI 시민에 보장하지 않는다.

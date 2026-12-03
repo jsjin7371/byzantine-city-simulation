@@ -5,7 +5,7 @@ name: Engine Test
 
 on:
   pull_request:
-    branches: [develop, "release/**", main, "feature/dynamic-city-count"]
+    branches: [develop, "release/**", main]
     paths:
       - "engine/**"
       - "deploy/kubernetes/**"
