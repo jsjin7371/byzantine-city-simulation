@@ -31,7 +31,7 @@
 
 <img src="docs/images/architecture.png" alt="비잔틴 도시 시뮬레이션 구조" width="760">
 
-그림은 Docker Compose 구성입니다. 화살표 색은 네트워크를, 파란 점선은 Kubernetes 모드를 나타냅니다. Kubernetes 모드에서는 웹·api·DB는 Compose로 두고 God·City만 클러스터에서 실행하며, God이 실험·게임마다 City Pod를 만들고 끝나면 지웁니다.
+그림은 기본 실행인 Docker Compose 구성입니다. 화살표 색은 네트워크를, 파란 점선은 Kubernetes 모드에서 달라지는 부분을 나타냅니다. Kubernetes 모드는 아래 [Kubernetes 모드](#kubernetes-모드)를 봅니다.
 
 
 1. 화면에서 실험을 만들면 api가 설정을 DB에 저장하고 God에 `/run`을 보냅니다.
@@ -55,6 +55,19 @@ Compose는 컨테이너를 네트워크 네 개로 나눕니다. City는 God하�
 | db | api, mysql |
 | engine | api, god |
 | default | god, city-* (외부 LLM 호출 가능) |
+
+### Kubernetes 모드
+
+<img src="docs/images/architecture-k8s.png" alt="Kubernetes 모드 구조" width="760">
+
+웹·api·DB는 Compose로 두고 God·City는 Kubernetes에서 실행합니다.
+
+1. api는 NodePort 30080(Service `god-web`)으로 God에 `/run`·`/games`를 보냅니다.
+2. God은 Kubernetes API로 실험(`run-`)마다 도시 수(3~7)만큼, 게임(`game-`)마다 집 수(5~7)만큼 City Pod와 Service를 만들고, 끝나면 지웁니다. 실험용과 게임용은 따로 관리해 서로 지우지 않습니다.
+3. God의 권한은 전용 namespace의 Pod·Service 생성·조회·삭제뿐이고, LLM 키는 Secret `city-llm`으로 City Pod에만 전달합니다.
+4. [engine_kubernetes.yml](.github/workflows/engine_kubernetes.yml)이 kind 클러스터에서 이 흐름을 자동 검사합니다.
+
+실행 방법은 [deploy/kubernetes/dynamic README](deploy/kubernetes/dynamic/README.md)를 봅니다.
 
 자세한 규칙은 [engine/god README](engine/god/README.md), AI 주민은 [engine/city README](engine/city/README.md), 데이터 형식과 게임 규칙은 [docs/spec.md](docs/spec.md)에 있습니다.
 
