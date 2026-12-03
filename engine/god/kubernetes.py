@@ -16,6 +16,12 @@ NAMESPACE = "byzantine-engine-dynamic"
 OWNER_LABEL = "byzantine-engine/run"
 MANAGED_LABEL = "app.kubernetes.io/managed-by"
 TOKEN_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
+# AI 시민용 LLM 설정을 담은 Secret. City Pod가 직접 읽고 God은 값을 모른다.
+# optional이라 Secret이 없으면 키 없이 떠서 City가 가짜 LLM을 쓴다 (Compose에서 .env를 비운 것과 같음).
+LLM_SECRET = "city-llm"
+LLM_ENV = ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "LLM_JSON_MODE", "LLM_REASONING_EFFORT", "LLM_TIMEOUT")
+# 용도별 최소 도시 수. 이름 앞에도 붙인다. 게임은 기존대로 5개, 실험(/run)은 ring 이웃 조건인 3개부터.
+MIN_CITIES = {"game": N, "run": 3}
 
 
 def validate_namespace(namespace):
@@ -57,12 +63,16 @@ class KubernetesAPI:
 
 
 class CityPool:
-    """한 게임에 필요한 City의 생성·준비·삭제를 관리하는 기능"""
+    """한 게임(또는 실험)에 필요한 City의 생성·준비·삭제를 관리하는 기능"""
 
-    def __init__(self, api, image, timeout=90, transport=request, max_cities=MAX_GAME_CITIES, namespace=NAMESPACE):
+    def __init__(self, api, image, timeout=90, transport=request, max_cities=MAX_GAME_CITIES, namespace=NAMESPACE,
+                 kind="game"):
         if type(max_cities) is not int or not N <= max_cities <= MAX_GAME_CITIES:
             raise ValueError(f"CITY_MAX_CITIES must be an integer in {N}..{MAX_GAME_CITIES}")
+        if kind not in MIN_CITIES:
+            raise ValueError("CityPool kind must be game or run")
         self.namespace = validate_namespace(namespace)
+        self.kind, self.min_cities = kind, MIN_CITIES[kind]
         self.max_cities = max_cities
         self.api, self.image, self.timeout, self.transport = api, image, timeout, transport
         self.resources = []
@@ -73,16 +83,16 @@ class CityPool:
         """설정 검증 후 요청한 City의 생성·준비·health를 확인하는 기능"""
         if type(game_id) is not int or game_id < 1:
             raise ValueError("game_id must be an integer >= 1")
-        if type(n_cities) is not int or not N <= n_cities <= self.max_cities:
-            raise ValueError(f"n_cities must be an integer in {N}..{self.max_cities}")
+        if type(n_cities) is not int or not self.min_cities <= n_cities <= self.max_cities:
+            raise ValueError(f"n_cities must be an integer in {self.min_cities}..{self.max_cities}")
         self.cleanup()
         self.owner = uuid4().hex
         labels = {MANAGED_LABEL: "god-dynamic", OWNER_LABEL: self.owner}
         try:
             for city in range(1, n_cities + 1):
-                name = f"game-{self.owner[:12]}-city-{city}"
+                name = f"{self.kind}-{self.owner[:12]}-city-{city}"
                 metadata = {"name": name, "namespace": self.namespace, "labels": labels,
-                            "annotations": {"byzantine-engine/game-id": str(game_id)}}
+                            "annotations": {f"byzantine-engine/{self.kind}-id": str(game_id)}}
                 selector = {OWNER_LABEL: self.owner, "byzantine-engine/city": str(city)}
                 service = {"apiVersion": "v1", "kind": "Service", "metadata": metadata,
                            "spec": {"selector": selector, "ports": [{"port": 8000, "targetPort": 8000}]}}
@@ -92,7 +102,10 @@ class CityPool:
                                 "terminationGracePeriodSeconds": 2,
                                 "containers": [{"name": "city", "image": self.image,
                                                 "imagePullPolicy": "IfNotPresent",
-                                                "env": [{"name": "CITY_ID", "value": str(city)}],
+                                                "env": [{"name": "CITY_ID", "value": str(city)}] + [
+                                                    {"name": key, "valueFrom": {"secretKeyRef": {
+                                                        "name": LLM_SECRET, "key": key, "optional": True}}}
+                                                    for key in LLM_ENV],
                                                 "ports": [{"containerPort": 8000}],
                                                 "readinessProbe": {"httpGet": {"path": "/health", "port": 8000},
                                                                    "periodSeconds": 2, "timeoutSeconds": 2},
@@ -162,8 +175,8 @@ class CityPool:
             raise RuntimeError("; ".join(errors))
 
 
-def configured_pool():
-    """환경 변수로 Kubernetes 실행 모드를 선택하는 기능"""
+def configured_pool(kind="game"):
+    """환경 변수로 Kubernetes 실행 모드를 선택하는 기능. kind는 게임(game)과 실험(run) 중 무엇에 쓸지"""
     mode = os.getenv("CITY_RUNTIME", "compose")
     if mode == "compose":
         return None
@@ -174,4 +187,4 @@ def configured_pool():
     if namespace != expected:
         raise ValueError(f"Kubernetes mode requires namespace {expected}")
     return CityPool(KubernetesAPI(expected), os.environ["CITY_IMAGE"],
-                    max_cities=int(os.getenv("CITY_MAX_CITIES", str(MAX_GAME_CITIES))), namespace=expected)
+                    max_cities=int(os.getenv("CITY_MAX_CITIES", str(MAX_GAME_CITIES))), namespace=expected, kind=kind)

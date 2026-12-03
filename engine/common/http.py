@@ -4,6 +4,9 @@ serve()   : 요청을 "받는" 서버를 연다.   (전화 받기)  - city, god�
 request() : 다른 컨테이너에 요청을 "보낸다". (전화 걸기) - god가 사용
 """
 import json
+import signal
+import sys
+import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.request import Request, urlopen
@@ -79,6 +82,12 @@ def serve(routes, port=8000):
 
         def do_POST(self):
             self._handle("POST")
+
+    # 컨테이너에서 PID 1인 프로세스는 처리기가 없으면 SIGTERM을 무시한다.
+    # 그러면 유예 시간 뒤 강제 종료(SIGKILL)되어 Pod가 Error로 보이므로, 종료 신호를 받으면 정상 종료(코드 0)한다.
+    # 신호 처리기는 메인 스레드에서만 등록할 수 있다 (테스트는 별도 스레드에서 serve를 부른다).
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
     # 0.0.0.0:8000 에서 요청을 기다린다.
     # 이 줄에서 프로그램이 멈춰 계속 실행.

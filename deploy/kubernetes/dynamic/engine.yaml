@@ -60,10 +60,15 @@ spec:
               value: kubernetes
             - name: CITY_IMAGE
               value: byzantine-city:k8s-dynamic
+            # 실험(/run) 도시 수 상한. Kubernetes 모드는 실험마다 만들므로 CITY_MAX_CITIES와 같게 둔다.
             - name: N_CITIES
-              value: "5"
+              value: "7"
             - name: CITY_MAX_CITIES
               value: "7"
+            # 실험 턴 결과를 받을 api 주소. Docker Desktop에서 호스트의 Compose api(127.0.0.1:8000)로 간다.
+            # 게임(/games)만 쓸 때는 사용하지 않는다.
+            - name: API_URL
+              value: http://host.docker.internal:8000
           ports:
             - name: http
               containerPort: 8000

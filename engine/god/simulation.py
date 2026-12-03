@@ -169,16 +169,22 @@ class GodService:
     God 재시작 후의 중복 실행 방지는 백엔드가 담당한다.
     """
 
-    def __init__(self, transport=None):
+    def __init__(self, transport=None, api_url=None):
         self.transport = transport or request
+        # 턴 결과를 받을 백엔드 주소. Compose는 기본값, Kubernetes의 God은 호스트에 띄운 api 주소를 넣는다.
+        self.api_url = (api_url or os.getenv("API_URL", "http://api:8000")).rstrip("/")
         self._lock = Lock()
         self._attempted = set()
+        self._city_urls = {}  # Kubernetes 실험 중에만 채운다. 비어 있으면 Compose 고정 주소
+
+    def _city_url(self, city):
+        return self._city_urls.get(city, f"http://city-{city}:8000")
 
     def _city_turn(self, city, inputs):
-        return self._post(f"http://city-{city}:8000/turn", inputs)
+        return self._post(f"{self._city_url(city)}/turn", inputs)
 
     def _city_init(self, city, settings):
-        return self._post(f"http://city-{city}:8000/init", settings)
+        return self._post(f"{self._city_url(city)}/init", settings)
 
     def _post(self, url, body, timeout=1):
         """재시도 없이 요청하고 실패한 주소와 HTTP 오류 응답을 함께 남긴다."""
@@ -196,7 +202,8 @@ class GodService:
         except (OSError, ValueError) as exc:
             raise RuntimeError(f"{type(exc).__name__} from {url}: {exc}") from exc
 
-    def run(self, body):
+    def run(self, body, pool=None):
+        """pool(Kubernetes)이 있으면 실험마다 City를 만들고, 성공·실패와 관계없이 끝나면 지운다."""
         config = ExperimentConfig.parse(body)
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("God is already running an experiment")
@@ -206,9 +213,13 @@ class GodService:
                 raise RuntimeError(f"experiment {config.experiment_id} already attempted; use a new experiment_id")
             self._attempted.add(config.experiment_id)
             log.info("experiment %s started", config.experiment_id)
+            if pool is not None:
+                pool.start(config.experiment_id, config.n_cities)
+                self._city_urls = dict(pool.urls)
+                log.info("experiment %s cities ready", config.experiment_id)
             for result in simulate(config, self._city_turn, self._city_init):
                 current = result["turn"]
-                ack = self._post(f"http://api:8000/internal/experiments/{config.experiment_id}/turns", result)
+                ack = self._post(f"{self.api_url}/internal/experiments/{config.experiment_id}/turns", result)
                 if (not isinstance(ack, dict) or ack.get("ok") is not True
                         or type(ack.get("experiment_id")) is not int
                         or ack["experiment_id"] != config.experiment_id
@@ -225,4 +236,11 @@ class GodService:
             log.error("%s", message)
             raise RuntimeError(message) from exc
         finally:
+            if pool is not None:
+                self._city_urls = {}
+                try:
+                    pool.cleanup()
+                except Exception as exc:
+                    # 턴은 이미 백엔드에 저장됐으므로 응답을 실패로 바꾸지 않는다. 남은 자원은 다음 실험 시작 때 다시 정리한다.
+                    log.error("experiment %s City cleanup failed: %s", config.experiment_id, exc)
             self._lock.release()

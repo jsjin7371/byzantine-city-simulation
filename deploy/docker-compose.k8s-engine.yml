@@ -1,0 +1,13 @@
+# 저장소 루트의 기본 Compose와 함께 쓰는 선택형 구성이다 (Docker Desktop 기준).
+# 엔진(God·City)은 Kubernetes에서 돌리고, 웹·api·DB만 Compose로 띄운다.
+# 실행: docker compose -f docker-compose.yml -f deploy/docker-compose.k8s-engine.yml up -d frontend
+# frontend를 지정하면 api·mysql만 같이 뜨고 Compose의 God·City는 뜨지 않는다.
+services:
+  api:
+    environment:
+      # deploy/kubernetes/dynamic/web.yaml의 NodePort
+      GOD_URL: http://host.docker.internal:30080
+      # 실험마다 City를 만들므로 웹에서 고르는 3~7개를 모두 받는다 (God의 CITY_MAX_CITIES와 같게)
+      N_CITIES: 7
+      # 실험 시간에 City Pod 생성(최대 90초)과 삭제 시간이 더해진다
+      GOD_TIMEOUT: 300

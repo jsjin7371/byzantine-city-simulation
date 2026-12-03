@@ -28,14 +28,14 @@ service = GodService()
 
 
 def run(body):
-    if city_pool is not None:
-        raise HttpError(503, "/run is not supported in Kubernetes game mode")
-    return service.run(body)
+    return service.run(body, run_pool)
 
 
 AI_CITY_TIMEOUT = 40
 game = None  # 진행 중 게임은 하나. 새 POST /games가 오면 버린다 (7.8)
 city_pool = None  # Compose에서는 고정 주소를 쓰고 Kubernetes 모드에서만 자원을 관리한다.
+# 실험(/run)용 Pool은 게임용과 따로 둔다. 게임 도중 실험이 들어와도 게임 City를 지우지 않는다.
+run_pool = None
 
 
 def current_game(game_id):
@@ -91,11 +91,12 @@ GAME_ROUTES = {("POST", "/games"): start_game, ("POST", "/games/{}/turns"): play
 
 
 def main():
-    global city_pool
+    global city_pool, run_pool
     if N_CITIES < 3:  # ring은 왼쪽·오른쪽 이웃이 달라야 한다
         raise ValueError("God requires N_CITIES >= 3")
     logging.basicConfig(level=logging.INFO)
     city_pool = configured_pool()
+    run_pool = configured_pool("run")
     serve({("GET", "/health"): health, ("POST", "/run"): run, **GAME_ROUTES})
 
 

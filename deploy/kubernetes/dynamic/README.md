@@ -20,7 +20,9 @@ God 한 개가 게임 시작 시 요청한 수만큼 City Pod와 Service를 만�
 - 종료한 게임의 최종 상태는 God 메모리에서 계속 조회할 수 있습니다.
 - `/health`는 `{"ok": true, "cities": {...}}` 형식을 유지합니다. 활성 동적 게임에서는 실제 주소의 도시 1~n을 검사하고, 게임이 없거나 정리됐으면 `cities`는 `{}`입니다. `ok`는 God 준비 상태이며 City 정상 여부는 각 값을 확인합니다. 빈 목록은 City 생성 완료를 뜻하지 않습니다.
 - 게임별 호출 주소만 바꾸므로 `/init`이 필요 없는 기존 `/games` City 규격을 사용합니다.
-- 이 모드에서 `/run`은 HTTP 503입니다. Backend·DB·Frontend 연결과 AI용 비밀키 전달은 이 배포에 포함하지 않습니다.
+- `/run`(웹 실험)은 실험마다 `run-`으로 시작하는 City Pod를 도시 수(3~7)만큼 만들고, 성공·실패와 관계없이 끝나면 지웁니다. 게임용 City(`game-`)와 따로 관리하므로 게임 도중 실험이 들어와도 게임 City를 지우지 않습니다. 웹과 연결하는 방법은 아래 [웹 연결](#웹-연결)을 봅니다.
+- 실험이 끝난 뒤 City 삭제만 실패하면 저장된 결과를 실패로 바꾸지 않고 God 로그에 남기며, 남은 자원은 다음 실험 시작 때 다시 정리합니다.
+- AI 시민용 LLM 설정은 Secret `city-llm`에서 City Pod가 직접 읽습니다. God은 값을 읽지 않습니다. Secret이 없으면 Compose에서 `.env`를 비운 것처럼 가짜 LLM으로 동작합니다. 만드는 방법은 아래 [AI 시민 LLM 키](#ai-시민-llm-키)를 봅니다.
 - God 강제 종료·컨테이너 재시작 시 메모리 게임과 자원 목록은 사라집니다. 남은 City의 자동 복구·회수는 아직 지원하지 않습니다.
   게임을 방치해도 자동 종료하지 않습니다. 검사 후 아래 정리 절차로 전용 자원을 확인합니다.
 - 이 Role은 Kubernetes 보안 정책으로 이름 접두사까지 제한하지는 않습니다. 전용 namespace에 다른 프로젝트를 배포하지 않습니다.
@@ -32,8 +34,8 @@ God 한 개가 게임 시작 시 요청한 수만큼 City Pod와 Service를 만�
 `CITY_MAX_CITIES`는 동적 실행 상한으로 기본 7이며 5~7 정수로 설정합니다. 매니페스트도 7을 명시합니다.
 게임 설정 오류는 HTTP 422, 실행 상한 초과는 HTTP 503이며 기존 게임·자원 교체 전에 거부합니다.
 `CityPool.start(game_id, n_cities)` 직접 호출도 잘못된 값은 정리 전에 거부합니다. 인자 생략 시 기존 5개입니다.
-고정 실행의 `N_CITIES`와 동적 상한은 별개입니다. 동적 health는 N_CITIES 대신 현재 생성한 주소를 사용합니다.
-7개 City의 자원 요청 합은 CPU 350m·메모리 224Mi이며 God과 시스템 자원은 별도입니다. 실제 클러스터의 ResourceQuota·노드 수용량도 확인합니다.
+이 매니페스트의 `N_CITIES`(7)는 실험(`/run`) 도시 수 상한으로만 쓰며 `CITY_MAX_CITIES`와 같게 둡니다. 동적 health는 N_CITIES 대신 현재 생성한 주소를 사용합니다.
+7개 City의 자원 요청 합은 CPU 350m·메모리 224Mi이며, 게임과 실험이 동시에 7개씩 쓰면 두 배입니다. God과 시스템 자원은 별도입니다. 실제 클러스터의 ResourceQuota·노드 수용량도 확인합니다.
 
 ## 실행
 
@@ -68,11 +70,50 @@ kubectl --context $kubeContext -n byzantine-engine-dynamic get pods,services
 위 7개 도시 요청은 생성 후 God+City Pod 총 8개, Service 총 8개인지 확인합니다. 5·6개 요청은 각각 6·7개입니다. 7턴 종료 후에는 God만 남아야 합니다.
 같은 설정으로 생성과 검사를 반복하면 출력된 결과 SHA256이 같아야 합니다. 다수결 시민 게임은 고발 없이 7턴을 완료합니다.
 실패 시 `logs deployment/god`와 `get events --sort-by=.metadata.creationTimestamp`를 같은 namespace에서 확인합니다.
+City Pod는 삭제될 때 `Completed`로 끝납니다. `Error`로 보이면 종료 신호를 처리하지 못하는 이전 이미지이므로 다시 빌드합니다.
+
+실제 클러스터 확인: 2026-12-02 Docker Desktop Kubernetes(kubeadm, v1.36.1, 노드 1개)에서 위 7개 도시 생성·7턴 검사·삭제를 통과했습니다.
+
+CI([engine_kubernetes.yml](../../../.github/workflows/engine_kubernetes.yml))는 PR마다 kind 클러스터에서 위 게임 검사(도시 5·7개)와 웹 실험 검사([run_smoke.py](run_smoke.py), 도시 3·7개)를 실행하고, 실험용 City Pod가 만들어졌다가 모두 지워졌는지 확인합니다.
+웹 실험 검사는 실제 api 대신 테스트용 수신기(`engine/tests/network_receiver.py`)로 결과를 받습니다. 실제 api는 DB에 없는 실험 ID를 거절하므로, 웹 연결 구성에서는 웹 화면으로 확인합니다.
 
 ```powershell
 python -m unittest discover -s engine/tests -p 'test_*.py' -v
 python -m unittest discover -s deploy/kubernetes -p 'test_*.py' -v
 ```
+
+## AI 시민 LLM 키
+
+저장소 루트 `.env`의 `LLM_`로 시작하는 줄(`LLM_API_KEY`·`LLM_BASE_URL`·`LLM_MODEL`·`LLM_JSON_MODE`·`LLM_REASONING_EFFORT`·`LLM_TIMEOUT`)만 Secret으로 옮깁니다. 값은 화면에 출력되지 않습니다.
+값을 따옴표로 감싸지 않습니다(따옴표도 값에 포함됩니다). Secret은 Pod를 만들 때 읽으므로 바꾼 뒤 시작하는 게임·실험부터 적용됩니다.
+
+```powershell
+$llmEnv = New-TemporaryFile
+Select-String -Path .env -Pattern '^LLM_(API_KEY|BASE_URL|MODEL|JSON_MODE|REASONING_EFFORT|TIMEOUT)=' | ForEach-Object Line | Set-Content -Encoding ascii $llmEnv
+kubectl --context $kubeContext -n byzantine-engine-dynamic create secret generic city-llm --from-env-file=$llmEnv
+Remove-Item $llmEnv
+```
+
+## 웹 연결
+
+웹·api·DB는 Compose로, God·City는 이 구성으로 띄워 웹에서 실험을 실행합니다. Docker Desktop의 Kubernetes를 기준으로 합니다.
+
+- api → God: [web.yaml](web.yaml)의 NodePort 30080 (`host.docker.internal:30080`)
+- God → api: Compose가 호스트에 연 `127.0.0.1:8000` ([engine.yaml](engine.yaml)의 `API_URL=http://host.docker.internal:8000`)
+
+```powershell
+# 위 실행 절차로 이미지 빌드와 engine.yaml 적용을 마친 뒤
+kubectl --context $kubeContext apply -f deploy/kubernetes/dynamic/web.yaml
+# frontend를 지정하면 api·mysql만 같이 뜨고 Compose의 God·City는 뜨지 않습니다.
+docker compose -f docker-compose.yml -f deploy/docker-compose.k8s-engine.yml up -d frontend
+curl.exe -s http://localhost:30080/health
+```
+
+Service를 만든 직후 몇 초 동안은 api에서 God으로 가는 연결이 끊길 수 있으니 잠시 뒤 웹(http://localhost:8080)에서 실험을 실행합니다.
+실험 중 `kubectl --context $kubeContext -n byzantine-engine-dynamic get pods -w`로 `run-...-city-N` Pod가 생기고 지워지는 것을 볼 수 있습니다.
+[docker-compose.k8s-engine.yml](../../docker-compose.k8s-engine.yml)은 api의 `N_CITIES`를 7, `GOD_TIMEOUT`을 Pod 생성·삭제 시간을 더한 300초로 둡니다.
+
+실제 클러스터 확인: 2026-12-02 Docker Desktop Kubernetes(kubeadm, v1.36.1)에서 웹 경로(프론트 → api → God)로 도시 3개·7개 실험이 완료되고 City Pod가 도시 수만큼 생성·삭제되었습니다. 같은 구성에서 봇 게임도 끝까지 진행되었습니다.
 
 ## 정리
 
@@ -84,6 +125,7 @@ kubectl --context $kubeContext -n byzantine-engine-dynamic delete deployment god
 kubectl --context $kubeContext -n byzantine-engine-dynamic delete pods,services -l app.kubernetes.io/managed-by=god-dynamic
 kubectl --context $kubeContext -n byzantine-engine-dynamic get all,configmap,secret,pvc
 # 다른 사용자 자원이 없고 자신이 만든 검사 namespace일 때만 실행합니다.
+kubectl --context $kubeContext delete -f deploy/kubernetes/dynamic/web.yaml --ignore-not-found
 kubectl --context $kubeContext delete -f deploy/kubernetes/dynamic/engine.yaml --ignore-not-found
 ```
 
