@@ -108,8 +108,8 @@
     <text x="559" y="541">주민 1</text><text x="649" y="541">주민 2</text><text x="739" y="541">주민 3</text>
     <text x="800" y="541" font-size="18" fill="#888">…</text><text x="861" y="541">주민 N</text>
   </g>
-  <text x="516" y="586" font-weight="bold">City Pod + Service × 5~7</text>
-  <text x="516" y="606" font-size="12" fill="#555">게임 한 판의 집 수</text>
+  <text x="516" y="586" font-weight="bold">City Pod + Service × 5</text>
+  <text x="516" y="606" font-size="12" fill="#555">웹 게임은 5개 (엔진 API로 7개까지)</text>
 
   <!-- 따로 관리 -->
   <text x="930" y="664" text-anchor="end" font-size="12" fill="#326CE5">실험용(run-)과 게임용(game-) Pod는 따로 관리해</text>
@@ -129,8 +129,7 @@
   </g>
   <text x="488" y="766" fill="#7C3AED">AI 주민 판단 (키가 없으면 가짜 LLM)</text>
   <rect x="400" y="784" width="160" height="46" rx="6" fill="#fff" stroke="#7C3AED" stroke-dasharray="5 4"/>
-  <text x="480" y="803" text-anchor="middle" font-weight="bold">외부 LLM</text>
-  <text x="480" y="821" text-anchor="middle" font-size="12">OpenAI 호환 API</text>
+  <text x="480" y="812" text-anchor="middle" font-weight="bold">외부 LLM</text>
 
   <text x="28" y="864" font-size="12" fill="#444">CI: engine_kubernetes.yml이 kind 클러스터에 이 구성을 올리고 실험·게임마다 City Pod가 생기고 지워지는지 검사한다</text>
 </svg>

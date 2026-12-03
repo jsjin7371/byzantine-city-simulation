@@ -110,8 +110,7 @@
   <text x="488" y="726" fill="#7C3AED">AI 주민 판단 (키가 없으면 가짜 LLM)</text>
 
   <rect x="400" y="738" width="160" height="46" rx="6" fill="#fff" stroke="#7C3AED" stroke-dasharray="5 4"/>
-  <text x="480" y="757" text-anchor="middle" font-weight="bold">외부 LLM</text>
-  <text x="480" y="775" text-anchor="middle" font-size="12">OpenAI 호환 API</text>
+  <text x="480" y="766" text-anchor="middle" font-weight="bold">외부 LLM</text>
 
   <!-- 범례 -->
   <g font-size="12">
@@ -129,6 +128,6 @@
   <text x="815" y="478" text-anchor="middle" font-size="12" fill="#326CE5">Kubernetes 실행 시</text>
   <line x1="662" y1="464" x2="728" y2="464" stroke="#326CE5" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#a-k8s)"/>
   <text x="815" y="510" text-anchor="middle" font-size="12" fill="#326CE5">실험·게임마다 City Pod 생성·삭제</text>
-  <text x="815" y="526" text-anchor="middle" font-size="12" fill="#326CE5">(실험 3~7개 · 게임 5~7개)</text>
+  <text x="815" y="526" text-anchor="middle" font-size="12" fill="#326CE5">(실험 3~7개 · 게임 5개)</text>
   <text x="52" y="674" fill="#326CE5" font-weight="bold">Kubernetes 모드: God·City만 클러스터에서 실행</text>
 </svg>

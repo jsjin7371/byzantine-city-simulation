@@ -63,7 +63,7 @@ Compose는 컨테이너를 네트워크 네 개로 나눕니다. City는 God하�
 웹·api·DB는 Compose로 두고 God·City는 Kubernetes에서 실행합니다.
 
 1. api는 NodePort 30080(Service `god-web`)으로 God에 `/run`·`/games`를 보냅니다.
-2. God은 Kubernetes API로 실험(`run-`)마다 도시 수(3~7)만큼, 게임(`game-`)마다 집 수(5~7)만큼 City Pod와 Service를 만들고, 끝나면 지웁니다. 실험용과 게임용은 따로 관리해 서로 지우지 않습니다.
+2. God은 Kubernetes API로 실험(`run-`)마다 도시 수(3~7)만큼, 게임(`game-`)마다 5개(엔진 API로는 7개까지) City Pod와 Service를 만들고, 끝나면 지웁니다. 실험용과 게임용은 따로 관리해 서로 지우지 않습니다.
 3. God의 권한은 전용 namespace의 Pod·Service 생성·조회·삭제뿐이고, LLM 키는 Secret `city-llm`으로 City Pod에만 전달합니다.
 4. [engine_kubernetes.yml](.github/workflows/engine_kubernetes.yml)이 kind 클러스터에서 이 흐름을 자동 검사합니다.
 
