@@ -31,7 +31,7 @@
 
 <img src="docs/images/architecture.png" alt="비잔틴 도시 시뮬레이션 구조" width="760">
 
-그림은 Docker Compose 구성입니다. 화살표 색은 네트워크를, 파란 점선은 엔진을 Kubernetes에 따로 올렸을 때를 나타냅니다.
+그림은 Docker Compose 구성입니다. 화살표 색은 네트워크를, 파란 점선은 Kubernetes 모드를 나타냅니다. Kubernetes 모드에서는 웹·api·DB는 Compose로 두고 God·City만 클러스터에서 실행하며, God이 실험·게임마다 City Pod를 만들고 끝나면 지웁니다.
 
 
 1. 화면에서 실험을 만들면 api가 설정을 DB에 저장하고 God에 `/run`을 보냅니다.
@@ -66,7 +66,7 @@ Compose는 컨테이너를 네트워크 네 개로 나눕니다. City는 God하�
 | 엔진 | Python 3.12 표준 라이브러리 (HTTP 서버·클라이언트) |
 | AI 주민 | OpenAI 호환 Chat Completions API |
 | 실행 환경 | Docker, Docker Compose, Kubernetes(엔진) |
-| CI | GitHub Actions (엔진·백엔드·프론트 테스트, 코드 스타일, 마이그레이션 검사, Docker 통신 검사, PR 제목 검사, AI 코드 리뷰) |
+| CI | GitHub Actions (엔진·백엔드·프론트 테스트, 코드 스타일, 마이그레이션 검사, Docker 통신 검사, Kubernetes(kind) 검사, PR 제목 검사, AI 코드 리뷰) |
 | 배포 | GitHub Actions, Docker Compose |
 
 ## 폴더
@@ -76,7 +76,7 @@ Compose는 컨테이너를 네트워크 네 개로 나눕니다. City는 God하�
 | `backend/` | api, DB 스키마 |
 | `engine/` | 시뮬레이션 (god, city) |
 | `experiments/` | 게임 승률 측정 스크립트와 결과 CSV ([README](experiments/README.md)) |
-| `deploy/` | 엔진 Kubernetes 매니페스트와 검사 스크립트, City 7개 확장 Compose 파일 |
+| `deploy/` | 엔진 Kubernetes 매니페스트와 검사 스크립트, City 7개 확장·Kubernetes 엔진 연결 Compose 파일 |
 | `docs/` | 명세, 컨테이너 네트워크 설명, README 이미지 |
 | `.github/` | CI·배포 워크플로, AI 리뷰, PR 템플릿, 브랜치 규칙 |
 
@@ -109,6 +109,7 @@ AI 주민에 실제 LLM을 쓰려면 `.env`에 `LLM_API_KEY`, `LLM_BASE_URL`, `L
 ## 배포
 `main`에 병합되면 [deploy.yml](.github/workflows/deploy.yml)이 서버에 자동 배포합니다. 서버에서는 Docker Compose로 다시 빌드해 실행합니다.
 Kubernetes에서는 엔진(God·City)만 실행합니다. Pod를 고정하는 방식은 [deploy/kubernetes README](deploy/kubernetes/README.md), 게임·웹 실험마다 City를 만드는 방식과 웹 연결은 [deploy/kubernetes/dynamic README](deploy/kubernetes/dynamic/README.md)를 봅니다.
+엔진을 Kubernetes에 띄운 뒤 웹·api·DB만 Compose로 실행하려면 `docker compose -f docker-compose.yml -f deploy/docker-compose.k8s-engine.yml up -d frontend`를 씁니다.
 
 ## 브랜치
 ```
