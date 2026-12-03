@@ -6,7 +6,7 @@ name: AI Code Review
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    branches: [develop, "release/**", main, "feature/dynamic-city-count"]
+    branches: [develop, "release/**", main]
 
 # 같은 PR에서 새 커밋이 오면 돌고 있던 이전 리뷰는 취소하고 최신 커밋만 리뷰
 concurrency:

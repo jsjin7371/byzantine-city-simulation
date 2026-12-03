@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="880" viewBox="0 0 960 880" font-family="'Noto Sans CJK KR','Noto Sans KR','Malgun Gothic',sans-serif" font-size="13" fill="#222">
+  <defs>
+    <marker id="a-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+    <marker id="a-web" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker>
+    <marker id="a-db" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#DC2626"/></marker>
+    <marker id="a-eng" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16A34A"/></marker>
+    <marker id="a-def" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker>
+    <marker id="a-k8s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#326CE5"/></marker>
+  </defs>
+  <rect width="960" height="880" fill="#fff"/>
+
+  <!-- 브라우저 -->
+  <rect x="60" y="16" width="200" height="44" rx="6" fill="#E1D5E7" stroke="#9673A6"/>
+  <text x="160" y="43" text-anchor="middle" font-weight="bold">브라우저</text>
+
+  <!-- Docker Compose -->
+  <rect x="16" y="84" width="928" height="128" fill="none" stroke="#888" stroke-dasharray="6 4"/>
+  <text x="932" y="104" text-anchor="end" font-weight="bold" fill="#444">Docker Compose (웹·api·DB)</text>
+
+  <line x1="160" y1="60" x2="160" y2="118" stroke="#555" stroke-width="1.6" marker-end="url(#a-gray)"/>
+  <text x="168" y="76" fill="#555">HTTP</text>
+
+  <rect x="60" y="120" width="200" height="60" rx="8" fill="#DAE8FC" stroke="#6C8EBF"/>
+  <text x="160" y="145" text-anchor="middle" font-weight="bold">frontend</text>
+  <text x="160" y="165" text-anchor="middle" font-size="12">Nginx :8080 · React</text>
+
+  <line x1="260" y1="150" x2="358" y2="150" stroke="#2563EB" stroke-width="2" marker-end="url(#a-web)"/>
+  <text x="309" y="142" text-anchor="middle" fill="#2563EB">/api/*</text>
+
+  <rect x="360" y="120" width="240" height="60" rx="8" fill="#D5E8D4" stroke="#82B366"/>
+  <text x="480" y="145" text-anchor="middle" font-weight="bold">api</text>
+  <text x="480" y="165" text-anchor="middle" font-size="12">FastAPI :8000 · 결과 저장</text>
+
+  <path d="M700,128 v40 a80,12 0 0 0 160,0 v-40" fill="#F8CECC" stroke="#B85450"/>
+  <ellipse cx="780" cy="128" rx="80" ry="12" fill="#F8CECC" stroke="#B85450"/>
+  <text x="780" y="158" text-anchor="middle" font-weight="bold">mysql</text>
+  <text x="780" y="175" text-anchor="middle" font-size="12">MySQL 8.4</text>
+  <line x1="602" y1="150" x2="698" y2="150" stroke="#DC2626" stroke-width="2" marker-start="url(#a-db)" marker-end="url(#a-db)"/>
+  <text x="650" y="142" text-anchor="middle" fill="#DC2626">SQL</text>
+
+  <!-- api ↔ god -->
+  <line x1="430" y1="180" x2="430" y2="318" stroke="#16A34A" stroke-width="2" marker-end="url(#a-eng)"/>
+  <text x="422" y="236" text-anchor="end" fill="#16A34A"><tspan font-weight="bold">실험·게임 요청</tspan> POST /run · /games</text>
+  <text x="422" y="254" text-anchor="end" fill="#16A34A">NodePort 30080 (Service god-web)</text>
+  <line x1="530" y1="318" x2="530" y2="182" stroke="#16A34A" stroke-width="2" marker-end="url(#a-eng)"/>
+  <text x="538" y="236" fill="#16A34A"><tspan font-weight="bold">실험 턴 결과</tspan> POST /internal/experiments/{id}/turns</text>
+  <text x="538" y="254" fill="#16A34A">API_URL · 게임은 응답으로 돌려준다</text>
+
+  <!-- Kubernetes -->
+  <rect x="16" y="272" width="928" height="468" rx="6" fill="#F3F6FE" stroke="#326CE5" stroke-width="1.5"/>
+  <text x="28" y="294" font-weight="bold" fill="#326CE5">Kubernetes · namespace byzantine-engine-dynamic</text>
+
+  <!-- god -->
+  <rect x="330" y="320" width="300" height="72" rx="8" fill="#FFE6CC" stroke="#D79B00"/>
+  <text x="480" y="343" text-anchor="middle" font-weight="bold">God Pod (Deployment 1개)</text>
+  <text x="480" y="362" text-anchor="middle" font-size="12">정답·비잔틴 도시 결정 · 게임 재판·승패</text>
+  <text x="480" y="379" text-anchor="middle" font-size="12">힌트 배포 · 이웃 메시지 중계</text>
+
+  <!-- Kubernetes API -->
+  <rect x="720" y="320" width="200" height="72" rx="8" fill="#E8EEFC" stroke="#326CE5"/>
+  <text x="820" y="343" text-anchor="middle" font-weight="bold">Kubernetes API</text>
+  <text x="820" y="362" text-anchor="middle" font-size="12" fill="#326CE5">ServiceAccount god:</text>
+  <text x="820" y="379" text-anchor="middle" font-size="12" fill="#326CE5">Pod·Service 생성·조회·삭제만</text>
+  <line x1="632" y1="356" x2="718" y2="356" stroke="#326CE5" stroke-width="2" marker-end="url(#a-k8s)"/>
+  <text x="675" y="348" text-anchor="middle" font-size="12" fill="#326CE5">City 요청</text>
+
+  <!-- god → groups -->
+  <g stroke="#7C3AED" stroke-width="2" fill="none">
+    <line x1="480" y1="392" x2="480" y2="424"/>
+    <line x1="250" y1="424" x2="710" y2="424"/>
+    <line x1="250" y1="424" x2="250" y2="452" marker-end="url(#a-def)"/>
+    <line x1="710" y1="424" x2="710" y2="452" marker-end="url(#a-def)"/>
+  </g>
+  <text x="488" y="416" fill="#7C3AED" font-size="12">힌트·쪽지를 보내고 판단을 받는다</text>
+  <!-- Kubernetes API가 만들고 지움 -->
+  <rect x="30" y="440" width="900" height="194" rx="8" fill="none" stroke="#326CE5" stroke-width="1.2" stroke-dasharray="2 4"/>
+  <line x1="820" y1="392" x2="820" y2="438" stroke="#326CE5" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#a-k8s)"/>
+  <text x="828" y="420" font-size="12" fill="#326CE5">City Pod 생성·삭제</text>
+
+  <!-- 실험 그룹 -->
+  <rect x="40" y="454" width="420" height="168" rx="6" fill="#fff" stroke="#326CE5" stroke-dasharray="6 4"/>
+  <text x="56" y="478" font-weight="bold">실험 <tspan fill="#326CE5">run-xxxx</tspan></text>
+  <text x="56" y="497" font-size="12" fill="#555">실험을 시작할 때 고른 도시 수만큼 만들고, 끝나면 모두 지운다</text>
+  <g fill="#FFF2CC" stroke="#D6B656">
+    <rect x="60" y="516" width="78" height="40" rx="6"/>
+    <rect x="150" y="516" width="78" height="40" rx="6"/>
+    <rect x="240" y="516" width="78" height="40" rx="6"/>
+    <rect x="362" y="516" width="78" height="40" rx="6"/>
+  </g>
+  <g text-anchor="middle" font-size="12">
+    <text x="99" y="541">City 1</text><text x="189" y="541">City 2</text><text x="279" y="541">City 3</text>
+    <text x="340" y="541" font-size="18" fill="#888">…</text><text x="401" y="541">City N</text>
+  </g>
+  <text x="56" y="586" font-weight="bold">City Pod + Service × 3~7</text>
+  <text x="56" y="606" font-size="12" fill="#555">웹 실험 화면에서 고른 도시 수</text>
+
+  <!-- 게임 그룹 -->
+  <rect x="500" y="454" width="420" height="168" rx="6" fill="#fff" stroke="#326CE5" stroke-dasharray="6 4"/>
+  <text x="516" y="478" font-weight="bold">게임 <tspan fill="#326CE5">game-xxxx</tspan></text>
+  <text x="516" y="497" font-size="12" fill="#555">게임을 시작할 때 만들고, 게임이 끝나면 모두 지운다</text>
+  <g fill="#FFF2CC" stroke="#D6B656">
+    <rect x="520" y="516" width="78" height="40" rx="6"/>
+    <rect x="610" y="516" width="78" height="40" rx="6"/>
+    <rect x="700" y="516" width="78" height="40" rx="6"/>
+    <rect x="822" y="516" width="78" height="40" rx="6"/>
+  </g>
+  <g text-anchor="middle" font-size="12">
+    <text x="559" y="541">주민 1</text><text x="649" y="541">주민 2</text><text x="739" y="541">주민 3</text>
+    <text x="800" y="541" font-size="18" fill="#888">…</text><text x="861" y="541">주민 N</text>
+  </g>
+  <text x="516" y="586" font-weight="bold">City Pod + Service × 5</text>
+  <text x="516" y="606" font-size="12" fill="#555">웹 게임은 5개 (엔진 API로 7개까지)</text>
+
+  <!-- 따로 관리 -->
+  <text x="930" y="664" text-anchor="end" font-size="12" fill="#326CE5">실험용(run-)과 게임용(game-) Pod는 따로 관리해</text>
+  <text x="930" y="682" text-anchor="end" font-size="12" fill="#326CE5">게임 도중 실험이 들어와도 서로 지우지 않는다</text>
+
+  <!-- Secret -->
+  <rect x="40" y="664" width="220" height="48" rx="6" fill="#fff" stroke="#999"/>
+  <text x="150" y="684" text-anchor="middle" font-weight="bold">Secret city-llm</text>
+  <text x="150" y="702" text-anchor="middle" font-size="12" fill="#555">LLM 키를 City Pod에만 전달</text>
+
+  <!-- cities → LLM -->
+  <g stroke="#7C3AED" stroke-width="1.6" fill="none" stroke-dasharray="5 4">
+    <line x1="290" y1="622" x2="290" y2="648"/>
+    <line x1="660" y1="622" x2="660" y2="648"/>
+    <line x1="290" y1="648" x2="660" y2="648"/>
+    <line x1="480" y1="648" x2="480" y2="782" marker-end="url(#a-def)"/>
+  </g>
+  <text x="488" y="766" fill="#7C3AED">AI 주민 판단 (키가 없으면 가짜 LLM)</text>
+  <rect x="400" y="784" width="160" height="46" rx="6" fill="#fff" stroke="#7C3AED" stroke-dasharray="5 4"/>
+  <text x="480" y="812" text-anchor="middle" font-weight="bold">외부 LLM</text>
+
+  <text x="28" y="864" font-size="12" fill="#444">CI: engine_kubernetes.yml이 kind 클러스터에 이 구성을 올리고 실험·게임마다 City Pod가 생기고 지워지는지 검사한다</text>
+</svg>
